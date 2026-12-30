@@ -29,6 +29,14 @@ func ApplyUpdate(ctx context.Context, manifest model.UpdateManifest, outputDir s
 	newPath := exePath + ".new"
 	oldPath := exePath + ".old"
 
+	// Pastikan folder executable dapat ditulisi (mis. bukan folder terproteksi Program Files)
+	if testFile, err := os.OpenFile(newPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755); err != nil {
+		return "", fmt.Errorf("folder aplikasi tidak dapat diubah otomatis (%v). Silakan gunakan tombol Unduh Setup Installer (.exe)", err)
+	} else {
+		_ = testFile.Close()
+		_ = os.Remove(newPath)
+	}
+
 	if _, err := DownloadAndVerify(ctx, manifest.DownloadURL, manifest.SHA256, newPath, true); err != nil {
 		return "", err
 	}
@@ -36,7 +44,7 @@ func ApplyUpdate(ctx context.Context, manifest model.UpdateManifest, outputDir s
 	_ = os.Remove(oldPath)
 	if err := os.Rename(exePath, oldPath); err != nil {
 		_ = os.Remove(newPath)
-		return "", fmt.Errorf("gagal menyiapkan pembaruan (tidak dapat memindahkan file lama): %w", err)
+		return "", fmt.Errorf("gagal menyiapkan pembaruan (tidak dapat memindahkan file lama): %w. Silakan gunakan tombol Unduh Setup Installer (.exe)", err)
 	}
 	if err := os.Rename(newPath, exePath); err != nil {
 		// Rollback agar aplikasi tidak rusak

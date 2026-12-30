@@ -20,23 +20,42 @@ import (
 
 const preferredAddr = "127.0.0.1:18420"
 
-func isExistingInstance(url string) bool {
+func checkExistingInstance(url string) (bool, string) {
 	client := &http.Client{Timeout: 400 * time.Millisecond}
 	resp, err := client.Get(url + "/api/health")
 	if err != nil {
-		return false
+		return false, ""
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return false
+		return false, ""
 	}
 	var payload struct {
-		App string `json:"app"`
+		App     string `json:"app"`
+		Version string `json:"version"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return false
+		return false, ""
 	}
-	return payload.App == "pkp-generator"
+	return payload.App == "pkp-generator", payload.Version
+}
+
+func waitForOldInstanceShutdown(url string) {
+	client := &http.Client{Timeout: 600 * time.Millisecond}
+	req, err := http.NewRequest(http.MethodPost, url+"/api/shutdown", nil)
+	if err == nil {
+		if resp, err := client.Do(req); err == nil {
+			_ = resp.Body.Close()
+		}
+	}
+	deadline := time.Now().Add(2500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
+		running, _ := checkExistingInstance(url)
+		if !running {
+			return
+		}
+	}
 }
 
 func main() {
@@ -49,13 +68,17 @@ func main() {
 		*noBrowser = true
 	}
 
-	// Single-instance check pada port standar
+	// Single-instance check pada port standar: ambil alih bila instance lama berbeda versi
 	preferredURL := "http://" + preferredAddr
-	if isExistingInstance(preferredURL) {
-		if !*noBrowser {
-			openAppWindow(preferredURL)
+	if running, ver := checkExistingInstance(preferredURL); running {
+		if ver == updater.CurrentVersion {
+			if !*noBrowser {
+				openAppWindow(preferredURL)
+			}
+			return
 		}
-		return
+		fmt.Printf("Menggantikan instance lama v%s dengan v%s...\n", ver, updater.CurrentVersion)
+		waitForOldInstanceShutdown(preferredURL)
 	}
 
 	baseDir := *dataDirFlag

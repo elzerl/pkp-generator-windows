@@ -2,6 +2,7 @@
 dist/
 *.exe
 !release/PKP-Generator.exe
+!release/PKP-Generator-Setup.exe
 pkp-test
 
 # User local runtime data & generated Excel reports

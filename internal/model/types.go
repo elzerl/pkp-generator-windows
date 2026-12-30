@@ -85,12 +85,13 @@ type PromptConfig struct {
 	APIModel          string `json:"api_model"`
 }
 
-// PrintConfig menyimpan preferensi ukuran kertas, orientasi, skala cetak, dan standar penulisan secara persisten.
+// PrintConfig menyimpan preferensi ukuran kertas, orientasi, skala cetak, standar penulisan, dan tema warna Excel secara persisten.
 type PrintConfig struct {
 	PaperSize       string `json:"paper_size"`       // "folio" | "a4"
 	Orientation     string `json:"orientation"`      // "landscape" | "portrait"
 	FitMode         string `json:"fit_mode"`         // "fit_one_page" | "fit_width"
 	WritingStandard string `json:"writing_standard"` // "kbbi_bkn" | "raw"
+	ExcelTheme      string `json:"excel_theme"`      // "modern_navy" | "classic_bw"
 }
 
 // StandardFieldChange mewakili satu contoh perubahan ejaan/format ke standar KBBI (EYD V) & BKN.
@@ -117,6 +118,8 @@ type UpdateManifest struct {
 	ReleasedAt  string   `json:"released_at"`
 	DownloadURL string   `json:"download_url"`
 	SHA256      string   `json:"sha256"`
+	SetupURL    string   `json:"setup_url,omitempty"`
+	SetupSHA256 string   `json:"setup_sha256,omitempty"`
 	Changelog   []string `json:"changelog"`
 }
 
@@ -126,6 +129,8 @@ type UpdateCheckResult struct {
 	LatestVersion   string   `json:"latest_version"`
 	UpdateAvailable bool     `json:"update_available"`
 	DownloadURL     string   `json:"download_url"`
+	SetupURL        string   `json:"setup_url,omitempty"`
+	SetupSHA256     string   `json:"setup_sha256,omitempty"`
 	ReleasedAt      string   `json:"released_at"`
 	SHA256          string   `json:"sha256"`
 	Changelog       []string `json:"changelog"`

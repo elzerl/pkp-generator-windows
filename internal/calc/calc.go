@@ -80,6 +80,21 @@ func DefaultTanggalTTD(kota string, tahun, bulan int) string {
 	return fmt.Sprintf("%s, %d %s %d", strings.TrimSpace(kota), lastDay.Day(), MonthName(bulan), tahun)
 }
 
+// DefaultTanggalPK menghitung hari kerja pertama awal tahun (dimulai 2 Januari, melewati Sabtu/Minggu).
+func DefaultTanggalPK(kota string, tahun int) string {
+	if strings.TrimSpace(kota) == "" {
+		kota = "Pagar Alam"
+	}
+	if tahun < 2000 {
+		tahun = time.Now().Year()
+	}
+	d := time.Date(tahun, time.January, 2, 0, 0, 0, 0, time.UTC)
+	for d.Weekday() == time.Saturday || d.Weekday() == time.Sunday {
+		d = d.AddDate(0, 0, 1)
+	}
+	return fmt.Sprintf("%s, %d Januari %d", strings.TrimSpace(kota), d.Day(), tahun)
+}
+
 // Predikat mengembalikan predikat capaian kinerja sesuai rumus resmi Excel MA RI.
 func Predikat(nilai float64) string {
 	switch {

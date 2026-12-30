@@ -1,13 +1,18 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "released_at": "2026-12-30",
   "download_url": "https://github.com/elzerl/pkp-generator-windows/raw/main/release/PKP-Generator.exe",
-  "sha256": "2b842c17b471c9afabfbbe3b4beb5021cec95abcf9449aa72162c39a48160a2b",
-  "size_bytes": 12457472,
+  "sha256": "0cca214ee289e8d2a004addcb5da50412f1d459ea854ee9c54ba4aa80a3cd682",
+  "size_bytes": 12637184,
+  "setup_url": "https://github.com/elzerl/pkp-generator-windows/raw/main/release/PKP-Generator-Setup.exe",
+  "setup_sha256": "a35a6d99dcb7e1f161e04aa59c2f172354ab404df744e99455329dfb73cdf844",
+  "setup_size_bytes": 4099216,
   "changelog": [
-    "Menambahkan ikon resmi PKP Generator langsung di dalam file Windows PKP-Generator.exe (multi-resolusi 16×16 hingga 256×256, taskbar, title bar, favicon SVG/ICO, dan manifest aplikasi).",
-    "Jendela aplikasi Windows kini otomatis tampil tepat di tengah layar saat pertama kali dibuka (mendukung area kerja taskbar dan penskalaan DPI PerMonitorV2, serta mereset posisi jendela lama).",
-    "Memperbaiki catatan kaki nomor 10 pada sheet PCKA.SDMA: menghapus istilah teknis '#DIV/0!' menjadi bahasa dinas resmi, serta merapikan catatan * AK, kolom 3/7/11, REKAP (5/6), dan menambahkan catatan kolom 8 (Pagu Anggaran) pada sheet PK.",
-    "Menambahkan panduan interaktif pengisian kolom AK (Angka Kredit) di tabel, tooltip, dan Easy Input Wizard, serta panduan & tombol otomatis 'Awal Tahun' untuk tanggal tahunan sheet PK."
+    "Menyediakan installer resmi Windows PKP-Generator-Setup.exe (NSIS Modern UI 2 Bahasa Indonesia, shortcut Desktop & Start Menu berikon resmi, Registry Uninstall HKCU tanpa hak Admin, refresh icon cache Explorer, serta data pkp_data.json aman saat upgrade/uninstall).",
+    "Memperbaiki format ikon Windows .exe menjadi 32-bit BGRA BMP DIB (16×16 hingga 128×128, planes=1) + PNG (256×256) agar tampil tajam di Explorer, Desktop, Taskbar, dan title bar — dilengkapi fallback LoadImageW dan penerapan ulang setelah Edge selesai memuat.",
+    "Menambahkan pengambilalihan instance versi lama otomatis saat aplikasi dibuka ulang, header no-cache untuk seluruh aset UI/ikon, dan urutan favicon ICO/PNG terlebih dahulu.",
+    "Memperkuat notifikasi update UI: tombol pill status update selalu terlihat di Topbar (berdenyut kuning saat ada rilis baru), modal notifikasi pembaruan otomatis saat startup lengkap dengan changelog dan tombol Unduh Setup Installer, pengecekan ulang tiap 30 menit, serta fallback 3 sumber GitHub (raw -> API tanpa cache -> jsDelivr).",
+    "Memperbaiki kolom & tata letak sheet PK (identitas C1:G5 tidak meluber ke bulan JAN, Kop SK O1:T4, spacer judul baris 6, T10:T11 PAGU ANGGARAN, C12:D12 nomor (3), bulan 3 huruf seragam JAN–DES, format 0% & #,##0, simbol ✓/–, tanda tangan simetris B:D vs L:T) serta tombol Hitung Target dari Kegiatan.",
+    "Memperbarui tema warna Excel dengan font Calibri dan 2 tema persisten: Modern Navy & Emas (default — Navy #1B365D, Warm Gold #FEF3C7/#FDE68A, Emerald #DCFCE7, zebra striping halus) dan Klasik Hemat Tinta."
   ]
 }

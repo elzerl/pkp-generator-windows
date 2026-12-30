@@ -23,7 +23,7 @@ func TestServerEndToEndFlow(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 
-	// 1. Health check v1.3.0
+	// 1. Health check v1.4.0
 	resp, err := http.Get(ts.URL + "/api/health")
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("health check failed: %v / %v", resp, err)
@@ -31,8 +31,8 @@ func TestServerEndToEndFlow(t *testing.T) {
 	var health map[string]string
 	_ = json.NewDecoder(resp.Body).Decode(&health)
 	resp.Body.Close()
-	if health["version"] != "1.3.0" {
-		t.Fatalf("expected version 1.3.0, got %q", health["version"])
+	if health["version"] != "1.4.0" {
+		t.Fatalf("expected version 1.4.0, got %q", health["version"])
 	}
 
 	// 1b. Embedded icon & manifest assets return 200 OK with non-empty body
@@ -49,7 +49,18 @@ func TestServerEndToEndFlow(t *testing.T) {
 		}
 	}
 
-	// 2. State returns Desember 2026 score 97.5 & default print_config folio + kbbi_bkn
+	// 1c. Verify no-cache header on HTML root
+	hr, err := http.Get(ts.URL + "/")
+	if err != nil || hr.StatusCode != 200 {
+		t.Fatalf("GET / failed: %v / %v", hr, err)
+	}
+	cc := hr.Header.Get("Cache-Control")
+	hr.Body.Close()
+	if !strings.Contains(cc, "no-cache") {
+		t.Fatalf("expected no-cache Cache-Control on /, got %q", cc)
+	}
+
+	// 2. State returns Desember 2026 score 97.5 & default print_config folio + kbbi_bkn + modern_navy
 	resp, err = http.Get(ts.URL + "/api/state")
 	if err != nil {
 		t.Fatalf("GET /api/state failed: %v", err)
@@ -60,6 +71,7 @@ func TestServerEndToEndFlow(t *testing.T) {
 			PrintConfig struct {
 				PaperSize       string `json:"paper_size"`
 				WritingStandard string `json:"writing_standard"`
+				ExcelTheme      string `json:"excel_theme"`
 			} `json:"print_config"`
 		} `json:"data"`
 		Summaries map[string]struct {
@@ -72,7 +84,7 @@ func TestServerEndToEndFlow(t *testing.T) {
 	if state.Summaries["2026-12"].NilaiAkhir != 97.5 || state.Summaries["2026-12"].Predikat != "(Sangat Baik)" {
 		t.Fatalf("unexpected summary: %+v", state.Summaries["2026-12"])
 	}
-	if state.Data.PrintConfig.PaperSize != "folio" || state.Data.PrintConfig.WritingStandard != "kbbi_bkn" {
+	if state.Data.PrintConfig.PaperSize != "folio" || state.Data.PrintConfig.WritingStandard != "kbbi_bkn" || state.Data.PrintConfig.ExcelTheme != "modern_navy" {
 		t.Fatalf("unexpected default print_config: %+v", state.Data.PrintConfig)
 	}
 
@@ -119,8 +131,8 @@ func TestServerEndToEndFlow(t *testing.T) {
 	}
 	resp.Body.Close()
 
-	// 5. Switch persistent PrintConfig to A4 + kbbi_bkn via PUT /api/print-config
-	req, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/print-config", strings.NewReader(`{"paper_size":"a4","orientation":"landscape","fit_mode":"fit_one_page","writing_standard":"kbbi_bkn"}`))
+	// 5. Switch persistent PrintConfig to A4 + kbbi_bkn + classic_bw via PUT /api/print-config
+	req, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/print-config", strings.NewReader(`{"paper_size":"a4","orientation":"landscape","fit_mode":"fit_one_page","writing_standard":"kbbi_bkn","excel_theme":"classic_bw"}`))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil || resp.StatusCode != 200 {
@@ -129,8 +141,8 @@ func TestServerEndToEndFlow(t *testing.T) {
 	resp.Body.Close()
 
 	st2, err := store.Open(dir)
-	if err != nil || st2.Snapshot().PrintConfig.PaperSize != "a4" || st2.Snapshot().PrintConfig.WritingStandard != "kbbi_bkn" {
-		t.Fatalf("expected persisted a4/kbbi_bkn after reopen, got %+v err=%v", st2.Snapshot().PrintConfig, err)
+	if err != nil || st2.Snapshot().PrintConfig.PaperSize != "a4" || st2.Snapshot().PrintConfig.WritingStandard != "kbbi_bkn" || st2.Snapshot().PrintConfig.ExcelTheme != "classic_bw" {
+		t.Fatalf("expected persisted a4/kbbi_bkn/classic_bw after reopen, got %+v err=%v", st2.Snapshot().PrintConfig, err)
 	}
 
 	// 6. Download Excel for 2027-01 and verify A4 paperSize=9 inside XLSX

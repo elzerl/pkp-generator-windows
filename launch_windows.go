@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"pkp-generator/web"
 )
 
 const (
@@ -24,6 +26,9 @@ const (
 	wmSetIcon            = 0x0080
 	iconSmall            = 0
 	iconBig              = 1
+	iconSmall2           = 2
+	imageIcon            = 1
+	lrLoadFromFile       = 0x0010
 	smtoAbortIfHung      = 0x0002
 	desiredWindowWidth   = 1320
 	desiredWindowHeight  = 860
@@ -47,6 +52,7 @@ var (
 	procShowWindow                = user32.NewProc("ShowWindow")
 	procSetWindowPos              = user32.NewProc("SetWindowPos")
 	procSendMessageTimeoutW       = user32.NewProc("SendMessageTimeoutW")
+	procLoadImageW                = user32.NewProc("LoadImageW")
 	procExtractIconExW            = shell32.NewProc("ExtractIconExW")
 )
 
@@ -97,6 +103,22 @@ func getWorkArea() (left, top, right, bottom int) {
 		}
 	}
 	return 0, 0, 1920, 1040
+}
+
+func extractEmbeddedICO() string {
+	dir := filepath.Join(os.Getenv("LocalAppData"), "PKPGenerator")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return ""
+	}
+	icoPath := filepath.Join(dir, "app.ico")
+	data, err := web.StaticFS.ReadFile("static/favicon.ico")
+	if err != nil || len(data) == 0 {
+		return ""
+	}
+	if err := os.WriteFile(icoPath, data, 0o644); err != nil {
+		return ""
+	}
+	return icoPath
 }
 
 func findBrowserExe() string {
@@ -150,39 +172,49 @@ func findAppWindowHandle() uintptr {
 	return found
 }
 
-func applyAppIcons(hwnd uintptr) {
-	if procExtractIconExW.Find() != nil || procSendMessageTimeoutW.Find() != nil {
-		return
+func loadIconPair(fallbackICO string) (hLarge, hSmall uintptr) {
+	if procExtractIconExW.Find() == nil {
+		if exePath, err := os.Executable(); err == nil && exePath != "" {
+			if exeUTF16, err := syscall.UTF16PtrFromString(exePath); err == nil {
+				count, _, _ := procExtractIconExW.Call(
+					uintptr(unsafe.Pointer(exeUTF16)),
+					0,
+					uintptr(unsafe.Pointer(&hLarge)),
+					uintptr(unsafe.Pointer(&hSmall)),
+					1,
+				)
+				if count > 0 && (hLarge != 0 || hSmall != 0) {
+					return hLarge, hSmall
+				}
+			}
+		}
 	}
-	exePath, err := os.Executable()
-	if err != nil || exePath == "" {
-		return
+	// Fallback: muat langsung dari file app.ico yang diekstrak dari embed FS
+	if fallbackICO != "" && procLoadImageW.Find() == nil {
+		if p, err := syscall.UTF16PtrFromString(fallbackICO); err == nil {
+			hLarge, _, _ = procLoadImageW.Call(0, uintptr(unsafe.Pointer(p)), imageIcon, 48, 48, lrLoadFromFile)
+			hSmall, _, _ = procLoadImageW.Call(0, uintptr(unsafe.Pointer(p)), imageIcon, 16, 16, lrLoadFromFile)
+		}
 	}
-	exeUTF16, err := syscall.UTF16PtrFromString(exePath)
-	if err != nil {
-		return
-	}
-	var hLarge, hSmall uintptr
-	count, _, _ := procExtractIconExW.Call(
-		uintptr(unsafe.Pointer(exeUTF16)),
-		0,
-		uintptr(unsafe.Pointer(&hLarge)),
-		uintptr(unsafe.Pointer(&hSmall)),
-		1,
-	)
-	if count == 0 {
+	return hLarge, hSmall
+}
+
+func applyAppIcons(hwnd uintptr, hLarge, hSmall uintptr) {
+	if procSendMessageTimeoutW.Find() != nil || (hLarge == 0 && hSmall == 0) {
 		return
 	}
 	var res uintptr
 	if hSmall != 0 {
 		_, _, _ = procSendMessageTimeoutW.Call(hwnd, wmSetIcon, iconSmall, hSmall, smtoAbortIfHung, 500, uintptr(unsafe.Pointer(&res)))
+		_, _, _ = procSendMessageTimeoutW.Call(hwnd, wmSetIcon, iconSmall2, hSmall, smtoAbortIfHung, 500, uintptr(unsafe.Pointer(&res)))
 	}
 	if hLarge != 0 {
 		_, _, _ = procSendMessageTimeoutW.Call(hwnd, wmSetIcon, iconBig, hLarge, smtoAbortIfHung, 500, uintptr(unsafe.Pointer(&res)))
 	}
 }
 
-func enforceCenteredWindowAndIcon(phys WindowRect) {
+func enforceCenteredWindowAndIcon(phys WindowRect, fallbackICO string) {
+	hLarge, hSmall := loadIconPair(fallbackICO)
 	deadline := time.Now().Add(windowSearchMaxWait)
 	for time.Now().Before(deadline) {
 		if hwnd := findAppWindowHandle(); hwnd != 0 {
@@ -198,7 +230,12 @@ func enforceCenteredWindowAndIcon(phys WindowRect) {
 				uintptr(int32(phys.H)),
 				swpNoZOrder|swpShowWindow,
 			)
-			applyAppIcons(hwnd)
+			applyAppIcons(hwnd, hLarge, hSmall)
+			// Terapkan ulang setelah halaman Edge selesai memuat agar ikon tidak tertimpa default Chromium
+			time.Sleep(1500 * time.Millisecond)
+			if vis, _, _ := procIsWindowVisible.Call(hwnd); vis != 0 {
+				applyAppIcons(hwnd, hLarge, hSmall)
+			}
 			return
 		}
 		time.Sleep(windowSearchInterval)
@@ -213,6 +250,7 @@ func openAppWindow(url string) {
 	desiredPhysH := int(math.Round(float64(desiredWindowHeight) * float64(dpi) / 96.0))
 	phys := ComputeCenteredWindow(workL, workT, workR, workB, desiredPhysW, desiredPhysH)
 	dip := ScaleRectToDIP(phys, dpi)
+	fallbackICO := extractEmbeddedICO()
 
 	if browser := findBrowserExe(); browser != "" {
 		profileDir := filepath.Join(os.Getenv("LocalAppData"), "PKPGenerator", "browser-profile")
@@ -230,7 +268,7 @@ func openAppWindow(url string) {
 		)
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 		if err := cmd.Start(); err == nil {
-			go enforceCenteredWindowAndIcon(phys)
+			go enforceCenteredWindowAndIcon(phys, fallbackICO)
 			return
 		}
 	}

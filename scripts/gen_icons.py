@@ -203,6 +203,85 @@ def render_icon(size: int = 1024) -> Image.Image:
     return canvas
 
 
+import io
+import struct
+
+
+def encode_dib_ico_frame(img: Image.Image) -> bytes:
+    """Encode an RGBA image as a 32-bit bottom-up BGRA DIB BMP with 1-bit AND mask for Win32 .ico."""
+    rgba = img.convert("RGBA")
+    w, h = rgba.size
+    px = rgba.load()
+
+    # XOR bitmap: bottom-up BGRA
+    xor = bytearray(w * h * 4)
+    idx = 0
+    for y in range(h - 1, -1, -1):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            xor[idx] = b
+            xor[idx + 1] = g
+            xor[idx + 2] = r
+            xor[idx + 3] = a
+            idx += 4
+
+    # AND mask: 1-bit per pixel, bottom-up, row padded to 4-byte boundary
+    and_stride = ((w + 31) // 32) * 4
+    and_mask = bytearray(and_stride * h)
+    for row_idx, y in enumerate(range(h - 1, -1, -1)):
+        base = row_idx * and_stride
+        for x in range(w):
+            _, _, _, a = px[x, y]
+            if a < 128:
+                and_mask[base + (x >> 3)] |= 0x80 >> (x & 7)
+
+    # BITMAPINFOHEADER (40 bytes): height is doubled to account for XOR + AND masks
+    bih = struct.pack(
+        "<IiiHHIIiiII",
+        40,
+        w,
+        h * 2,
+        1,
+        32,
+        0,
+        len(xor) + len(and_mask),
+        0,
+        0,
+        0,
+        0,
+    )
+    return bih + bytes(xor) + bytes(and_mask)
+
+
+def build_win32_ico(master: Image.Image) -> bytes:
+    """Build Win32-compliant multi-resolution ICO: BMP DIB for 16..128px and PNG for 256px."""
+    bmp_sizes = [16, 24, 32, 48, 64, 128]
+    entries = []
+    blobs = []
+
+    for s in bmp_sizes:
+        frame = master.resize((s, s), Image.Resampling.LANCZOS)
+        blob = encode_dib_ico_frame(frame)
+        entries.append((s, s, 1, 32, len(blob)))
+        blobs.append(blob)
+
+    frame_256 = master.resize((256, 256), Image.Resampling.LANCZOS)
+    png_buf = io.BytesIO()
+    frame_256.save(png_buf, format="PNG")
+    png_blob = png_buf.getvalue()
+    entries.append((0, 0, 1, 32, len(png_blob)))  # 0 means 256 in ICO directory
+    blobs.append(png_blob)
+
+    header = struct.pack("<HHH", 0, 1, len(entries))
+    offset = 6 + 16 * len(entries)
+    dir_bytes = bytearray()
+    for w, h, planes, bpp, size in entries:
+        dir_bytes.extend(struct.pack("<BBBBHHII", w, h, 0, 0, planes, bpp, size, offset))
+        offset += size
+
+    return header + bytes(dir_bytes) + b"".join(blobs)
+
+
 def main() -> None:
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     STATIC_DIR.mkdir(parents=True, exist_ok=True)
@@ -211,12 +290,12 @@ def main() -> None:
     icon_256 = master.resize((256, 256), Image.Resampling.LANCZOS)
     icon_256.save(STATIC_DIR / "icon-256.png", format="PNG")
 
-    ico_sizes = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+    ico_bytes = build_win32_ico(master)
     ico_path = ASSETS_DIR / "app.ico"
-    master.save(ico_path, format="ICO", sizes=ico_sizes)
+    ico_path.write_bytes(ico_bytes)
 
     # Identical copy for embedded web UI favicon
-    (STATIC_DIR / "favicon.ico").write_bytes(ico_path.read_bytes())
+    (STATIC_DIR / "favicon.ico").write_bytes(ico_bytes)
 
     print(f"Generated {ico_path} ({ico_path.stat().st_size} bytes)")
     print(f"Generated {STATIC_DIR / 'favicon.ico'} ({(STATIC_DIR / 'favicon.ico').stat().st_size} bytes)")

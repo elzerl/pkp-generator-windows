@@ -44,6 +44,8 @@ func TestCheckUpdateFromURL(t *testing.T) {
 		Version:     "9.9.9",
 		ReleasedAt:  "2027-01-10",
 		DownloadURL: ts.URL + "/PKP-Generator.exe",
+		SetupURL:    ts.URL + "/PKP-Generator-Setup.exe",
+		SetupSHA256: "ABCDEF",
 		Changelog:   []string{"Peningkatan kecepatan"},
 	}
 	res, err := CheckUpdateFromURL(context.Background(), ts.URL+"/version.json")
@@ -53,6 +55,9 @@ func TestCheckUpdateFromURL(t *testing.T) {
 	if !res.UpdateAvailable || res.LatestVersion != "9.9.9" {
 		t.Fatalf("expected update available to 9.9.9, got %+v", res)
 	}
+	if res.SetupURL != manifest.SetupURL || res.SetupSHA256 != "abcdef" {
+		t.Fatalf("expected setup fields copied and lowercased, got url=%q sha=%q", res.SetupURL, res.SetupSHA256)
+	}
 
 	manifest.Version = CurrentVersion
 	res2, err := CheckUpdateFromURL(context.Background(), ts.URL+"/version.json")
@@ -61,6 +66,22 @@ func TestCheckUpdateFromURL(t *testing.T) {
 	}
 	if res2.UpdateAvailable {
 		t.Fatalf("did not expect update available when same version (%s)", CurrentVersion)
+	}
+}
+
+func TestFallbackManifestURLs(t *testing.T) {
+	urls := FallbackManifestURLs(model.UpdateConfig{RepoOwner: "elzerl", RepoName: "pkp-generator-windows", Branch: "main"})
+	if len(urls) != 3 {
+		t.Fatalf("expected 3 fallback URLs, got %d: %v", len(urls), urls)
+	}
+	if !strings.Contains(urls[0], "raw.githubusercontent.com") {
+		t.Fatalf("expected raw GitHub first, got %q", urls[0])
+	}
+	if !strings.Contains(urls[1], "api.github.com/repos/") {
+		t.Fatalf("expected GitHub API second, got %q", urls[1])
+	}
+	if !strings.Contains(urls[2], "cdn.jsdelivr.net") {
+		t.Fatalf("expected jsDelivr third, got %q", urls[2])
 	}
 }
 

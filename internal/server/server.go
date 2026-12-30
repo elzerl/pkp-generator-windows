@@ -70,7 +70,19 @@ func (s *Server) routes() {
 
 	staticFS, err := fs.Sub(web.StaticFS, "static")
 	if err == nil {
-		s.mux.Handle("GET /", http.FileServer(http.FS(staticFS)))
+		fileServer := http.FileServer(http.FS(staticFS))
+		s.mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ext := strings.ToLower(filepath.Ext(r.URL.Path))
+			switch ext {
+			case "", ".html", ".js", ".css", ".webmanifest":
+				w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+				w.Header().Set("Pragma", "no-cache")
+				w.Header().Set("Expires", "0")
+			case ".ico", ".png", ".svg":
+				w.Header().Set("Cache-Control", "no-cache")
+			}
+			fileServer.ServeHTTP(w, r)
+		}))
 	}
 }
 
@@ -433,6 +445,8 @@ func (s *Server) handleApplyUpdate(w http.ResponseWriter, r *http.Request) {
 		ReleasedAt:  checkRes.ReleasedAt,
 		DownloadURL: checkRes.DownloadURL,
 		SHA256:      checkRes.SHA256,
+		SetupURL:    checkRes.SetupURL,
+		SetupSHA256: checkRes.SetupSHA256,
 		Changelog:   checkRes.Changelog,
 	}
 	msg, err := updater.ApplyUpdate(r.Context(), manifest, s.store.OutputDir(), s.onShutdown)

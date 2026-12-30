@@ -22,43 +22,55 @@ const (
 )
 
 type styles struct {
-	title           int
-	subTitle        int
-	bulanLabel      int
-	bulanDate       int
-	rekapDate       int
-	idNo            int
-	idLabel         int
-	idValWrap       int
-	skHeaderBold    int
-	skHeader        int
-	indBanner       int
-	rekapBanner     int
-	tblHdr          int
-	tblHdrNumBotDbl int
-	cellCenter      int
-	cellCenterWrap  int
-	cellLeftWrap    int
-	cellScore       int
-	subLabel        int
-	subScore        int
-	recapNo         int
-	recapName       int
-	recapScore      int
-	finalLabel      int
-	finalScore      int
-	predikat        int
-	sigCenter       int
-	sigNameANRI     int
-	sigNameUnder    int
-	footBold        int
-	footText        int
-	pkMetaLabel     int
-	pkMetaValWrap   int
-	pkSasaran       int
-	pkIndikator     int
-	pkCheck         int
-	pkCheckMark     int
+	title             int
+	subTitle          int
+	bulanLabel        int
+	bulanDate         int
+	rekapDate         int
+	idNo              int
+	idLabel           int
+	idValWrap         int
+	skHeaderBold      int
+	skHeader          int
+	indBanner         int
+	rekapBanner       int
+	tblHdr            int
+	tblHdrNumBotDbl   int
+	cellCenter        int
+	cellCenterAlt     int
+	cellCenterWrap    int
+	cellCenterWrapAlt int
+	cellLeftWrap      int
+	cellLeftWrapAlt   int
+	cellScore         int
+	cellScoreAlt      int
+	subLabel          int
+	subScore          int
+	recapNo           int
+	recapName         int
+	recapScore        int
+	finalLabel        int
+	finalScore        int
+	predikat          int
+	sigCenter         int
+	sigNameANRI       int
+	sigNameUnder      int
+	footBold          int
+	footText          int
+	pkMetaLabel       int
+	pkMetaValWrap     int
+	pkSasaran         int
+	pkSasaranAlt      int
+	pkIndikator       int
+	pkIndikatorAlt    int
+	pkTargetMutu      int
+	pkTargetMutuAlt   int
+	pkTargetQty       int
+	pkTargetQtyAlt    int
+	pkCheck           int
+	pkCheckMark       int
+	pkPaguDash        int
+	pkPaguDashAlt     int
 }
 
 func boolPtr(b bool) *bool        { return &b }
@@ -90,6 +102,12 @@ func normalizePrintConfig(cfg model.PrintConfig) model.PrintConfig {
 		cfg.WritingStandard = "raw"
 	default:
 		cfg.WritingStandard = "kbbi_bkn"
+	}
+	switch strings.ToLower(strings.TrimSpace(cfg.ExcelTheme)) {
+	case "classic_bw":
+		cfg.ExcelTheme = "classic_bw"
+	default:
+		cfg.ExcelTheme = "modern_navy"
 	}
 	return cfg
 }
@@ -126,7 +144,78 @@ func applyPageSetup(f *excelize.File, sh string, cfg model.PrintConfig) {
 	_ = f.SetSheetView(sh, 0, &excelize.ViewOptions{ShowGridLines: boolPtr(true)})
 }
 
-func buildStyles(f *excelize.File) (styles, error) {
+func buildStyles(f *excelize.File, cfg model.PrintConfig) (styles, error) {
+	cfg = normalizePrintConfig(cfg)
+	isClassic := cfg.ExcelTheme == "classic_bw"
+	const fontFam = "Calibri"
+
+	// Palet warna: Modern Navy & Emas (default) vs Klasik Monokrom Hemat Tinta
+	titleColor := "1B365D"
+	subTitleColor := "334E68"
+	bodyColor := "111827"
+	mutedColor := "94A3B8"
+	footColor := "334155"
+	hdrBg := "1B365D"
+	hdrText := "FFFFFF"
+	hdrBorderCol := "334E68"
+	numBg := "D9E2EC"
+	numText := "102A43"
+	numBotBorderCol := "1B365D"
+	metaLblBg := "EEF2F7"
+	metaLblText := "1B365D"
+	metaBorderCol := "8FA3BF"
+	indBannerBg := "FEF3C7"
+	indBannerText := "1B365D"
+	rekapBannerBg := "FDE68A"
+	rekapBannerText := "102A43"
+	dataBorderCol := "CBD5E1"
+	zebraBg := "F8FAFC"
+	subBg := "EBF4FF"
+	subText := "1B365D"
+	finalLblBg := "1B365D"
+	finalLblText := "FFFFFF"
+	finalScoreBg := "FEF3C7"
+	finalScoreText := "102A43"
+	predBg := "DCFCE7"
+	predText := "166534"
+	predBorderCol := "86EFAC"
+	checkBg := "DCFCE7"
+	checkText := "166534"
+
+	if isClassic {
+		titleColor = "000000"
+		subTitleColor = "000000"
+		bodyColor = "000000"
+		mutedColor = "666666"
+		footColor = "000000"
+		hdrBg = "ECEFF1"
+		hdrText = "000000"
+		hdrBorderCol = "000000"
+		numBg = "F8FAFC"
+		numText = "000000"
+		numBotBorderCol = "000000"
+		metaLblBg = "F3F4F6"
+		metaLblText = "000000"
+		metaBorderCol = "000000"
+		indBannerBg = "EFEFEF"
+		indBannerText = "000000"
+		rekapBannerBg = "EFEFEF"
+		rekapBannerText = "000000"
+		dataBorderCol = "000000"
+		zebraBg = "FFFFFF"
+		subBg = "ECEFF1"
+		subText = "000000"
+		finalLblBg = "ECEFF1"
+		finalLblText = "000000"
+		finalScoreBg = "ECEFF1"
+		finalScoreText = "000000"
+		predBg = "FFFFFF"
+		predText = "000000"
+		predBorderCol = "000000"
+		checkBg = "EFEFEF"
+		checkText = "000000"
+	}
+
 	var st styles
 	var err error
 	must := func(s *excelize.Style) int {
@@ -141,212 +230,330 @@ func buildStyles(f *excelize.File) (styles, error) {
 		return id
 	}
 
-	thinAll := []excelize.Border{
-		{Type: "left", Color: "000000", Style: 1},
-		{Type: "right", Color: "000000", Style: 1},
-		{Type: "top", Color: "000000", Style: 1},
-		{Type: "bottom", Color: "000000", Style: 1},
+	mkBorder := func(col string, style int) []excelize.Border {
+		return []excelize.Border{
+			{Type: "left", Color: col, Style: style},
+			{Type: "right", Color: col, Style: style},
+			{Type: "top", Color: col, Style: style},
+			{Type: "bottom", Color: col, Style: style},
+		}
 	}
-	hdrNumBotDbl := []excelize.Border{
-		{Type: "left", Color: "000000", Style: 1},
-		{Type: "right", Color: "000000", Style: 1},
-		{Type: "top", Color: "000000", Style: 1},
-		{Type: "bottom", Color: "000000", Style: 6},
+	mkFill := func(hex string) excelize.Fill {
+		return excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{hex}}
 	}
 
-	fillGray := excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"F2F2F2"}}
-	fillOrange := excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FAC090"}}
-	fillYellow := excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"FFFF00"}}
+	metaBorder := mkBorder(metaBorderCol, 1)
+	hdrBorder := mkBorder(hdrBorderCol, 1)
+	dataBorder := mkBorder(dataBorderCol, 1)
+	predBorder := mkBorder(predBorderCol, 1)
+	hdrNumBotDbl := []excelize.Border{
+		{Type: "left", Color: hdrBorderCol, Style: 1},
+		{Type: "right", Color: hdrBorderCol, Style: 1},
+		{Type: "top", Color: hdrBorderCol, Style: 1},
+		{Type: "bottom", Color: numBotBorderCol, Style: 6},
+	}
+
+	fillWhite := mkFill("FFFFFF")
+	fillZebra := mkFill(zebraBg)
+	fillMetaLbl := mkFill(metaLblBg)
+	fillHdr := mkFill(hdrBg)
+	fillNum := mkFill(numBg)
+	fillIndBanner := mkFill(indBannerBg)
+	fillRekapBanner := mkFill(rekapBannerBg)
+	fillSub := mkFill(subBg)
+	fillFinalLbl := mkFill(finalLblBg)
+	fillFinalScore := mkFill(finalScoreBg)
+	fillPred := mkFill(predBg)
+	fillCheck := mkFill(checkBg)
+
 	indoMonthFmt := strPtr("[$-id-ID]mmmm yyyy")
+	pctFmt := strPtr(`0"%"`)
+	qtyFmt := strPtr(`#,##0`)
 
 	st.title = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 13, Bold: true},
+		Font:      &excelize.Font{Family: fontFam, Size: 13, Bold: true, Color: titleColor},
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
 	st.subTitle = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 11, Bold: true},
+		Font:      &excelize.Font{Family: fontFam, Size: 10.5, Bold: true, Color: subTitleColor},
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
 	st.bulanLabel = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true},
+		Font:      &excelize.Font{Family: fontFam, Size: 10, Bold: true, Color: metaLblText},
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center"},
 	})
 	st.bulanDate = must(&excelize.Style{
-		Font:         &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true},
+		Font:         &excelize.Font{Family: fontFam, Size: 10, Bold: true, Color: titleColor},
 		CustomNumFmt: indoMonthFmt,
 		Alignment:    &excelize.Alignment{Horizontal: "left", Vertical: "center"},
 	})
 	st.rekapDate = must(&excelize.Style{
-		Font:         &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true},
+		Font:         &excelize.Font{Family: fontFam, Size: 10, Bold: true, Color: titleColor},
 		CustomNumFmt: indoMonthFmt,
-		Border:       thinAll,
+		Fill:         fillWhite,
+		Border:       metaBorder,
 		Alignment:    &excelize.Alignment{Horizontal: "left", Vertical: "center", Indent: 1},
 	})
 	st.idNo = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Bold: true, Color: metaLblText},
+		Fill:      fillMetaLbl,
+		Border:    metaBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
 	st.idLabel = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Bold: true, Color: metaLblText},
+		Fill:      fillMetaLbl,
+		Border:    metaBorder,
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", Indent: 1},
 	})
 	st.idValWrap = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillWhite,
+		Border:    metaBorder,
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", WrapText: true, Indent: 1},
 	})
 	st.skHeaderBold = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 9, Bold: true},
+		Font:      &excelize.Font{Family: fontFam, Size: 8.5, Bold: true, Color: titleColor},
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center"},
 	})
 	st.skHeader = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 9},
+		Font:      &excelize.Font{Family: fontFam, Size: 8.5, Color: subTitleColor},
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center"},
 	})
 	st.indBanner = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true},
-		Fill:      fillOrange,
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Bold: true, Color: indBannerText},
+		Fill:      fillIndBanner,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", WrapText: true, Indent: 1},
 	})
 	st.rekapBanner = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true},
-		Fill:      fillYellow,
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Bold: true, Color: rekapBannerText},
+		Fill:      fillRekapBanner,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", Indent: 1},
 	})
 	st.tblHdr = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true},
-		Fill:      fillGray,
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Bold: true, Color: hdrText},
+		Fill:      fillHdr,
+		Border:    hdrBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
 	})
 	st.tblHdrNumBotDbl = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 9, Italic: true, Bold: true},
-		Fill:      fillGray,
+		Font:      &excelize.Font{Family: fontFam, Size: 8.5, Italic: true, Bold: true, Color: numText},
+		Fill:      fillNum,
 		Border:    hdrNumBotDbl,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
 	})
 	st.cellCenter = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillWhite,
+		Border:    dataBorder,
+		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
+	})
+	st.cellCenterAlt = must(&excelize.Style{
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillZebra,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
 	st.cellCenterWrap = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillWhite,
+		Border:    dataBorder,
+		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
+	})
+	st.cellCenterWrapAlt = must(&excelize.Style{
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillZebra,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
 	})
 	st.cellLeftWrap = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillWhite,
+		Border:    dataBorder,
+		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", WrapText: true, Indent: 1},
+	})
+	st.cellLeftWrapAlt = must(&excelize.Style{
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillZebra,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", WrapText: true, Indent: 1},
 	})
 	st.cellScore = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillWhite,
 		NumFmt:    2,
-		Border:    thinAll,
+		Border:    dataBorder,
+		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
+	})
+	st.cellScoreAlt = must(&excelize.Style{
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillZebra,
+		NumFmt:    2,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
 	})
 	st.subLabel = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true},
-		Fill:      fillGray,
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Bold: true, Color: subText},
+		Fill:      fillSub,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
 	})
 	st.subScore = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true},
-		Fill:      fillGray,
+		Font:      &excelize.Font{Family: fontFam, Size: 10, Bold: true, Color: subText},
+		Fill:      fillSub,
 		NumFmt:    2,
-		Border:    thinAll,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
 	})
 	st.recapNo = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillWhite,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
 	st.recapName = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillWhite,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", WrapText: true, Indent: 1},
 	})
 	st.recapScore = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Bold: true, Color: bodyColor},
+		Fill:      fillWhite,
 		NumFmt:    2,
-		Border:    thinAll,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
 	})
 	st.finalLabel = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true},
-		Fill:      fillGray,
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 10, Bold: true, Color: finalLblText},
+		Fill:      fillFinalLbl,
+		Border:    hdrBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
 	st.finalScore = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true},
-		Fill:      fillGray,
+		Font:      &excelize.Font{Family: fontFam, Size: 11, Bold: true, Color: finalScoreText},
+		Fill:      fillFinalScore,
 		NumFmt:    2,
-		Border:    thinAll,
+		Border:    hdrBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
 	st.predikat = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 12, Bold: true},
+		Font:      &excelize.Font{Family: fontFam, Size: 11.5, Bold: true, Color: predText},
+		Fill:      fillPred,
+		Border:    predBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
 	st.sigCenter = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
 	// Standar Peraturan ANRI No. 5/2021: nama pejabat Bold TANPA garis bawah
 	st.sigNameANRI = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true},
+		Font:      &excelize.Font{Family: fontFam, Size: 10, Bold: true, Color: titleColor},
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
 	// Mode input asli (raw) mempertahankan garis bawah klasik
 	st.sigNameUnder = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true, Underline: "single"},
+		Font:      &excelize.Font{Family: fontFam, Size: 10, Bold: true, Underline: "single", Color: bodyColor},
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
 	st.footBold = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 8.5, Bold: true, Color: "000000"},
+		Font:      &excelize.Font{Family: fontFam, Size: 8.5, Bold: true, Color: footColor},
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", WrapText: true},
 	})
 	st.footText = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 8.5, Color: "000000"},
+		Font:      &excelize.Font{Family: fontFam, Size: 8.5, Color: footColor},
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", WrapText: true},
 	})
 	st.pkMetaLabel = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 9, Bold: true},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9, Bold: true, Color: metaLblText},
+		Fill:      fillMetaLbl,
+		Border:    metaBorder,
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", Indent: 1},
 	})
 	st.pkMetaValWrap = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 9},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9, Color: bodyColor},
+		Fill:      fillWhite,
+		Border:    metaBorder,
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", WrapText: true, Indent: 1},
 	})
 	st.pkSasaran = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillWhite,
+		Border:    dataBorder,
+		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", WrapText: true, Indent: 1},
+	})
+	st.pkSasaranAlt = must(&excelize.Style{
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillZebra,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", WrapText: true, Indent: 1},
 	})
 	st.pkIndikator = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillWhite,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", WrapText: true, Indent: 1},
 	})
+	st.pkIndikatorAlt = must(&excelize.Style{
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: bodyColor},
+		Fill:      fillZebra,
+		Border:    dataBorder,
+		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center", WrapText: true, Indent: 1},
+	})
+	st.pkTargetMutu = must(&excelize.Style{
+		Font:         &excelize.Font{Family: fontFam, Size: 9.5, Bold: true, Color: bodyColor},
+		Fill:         fillWhite,
+		CustomNumFmt: pctFmt,
+		Border:       dataBorder,
+		Alignment:    &excelize.Alignment{Horizontal: "center", Vertical: "center"},
+	})
+	st.pkTargetMutuAlt = must(&excelize.Style{
+		Font:         &excelize.Font{Family: fontFam, Size: 9.5, Bold: true, Color: bodyColor},
+		Fill:         fillZebra,
+		CustomNumFmt: pctFmt,
+		Border:       dataBorder,
+		Alignment:    &excelize.Alignment{Horizontal: "center", Vertical: "center"},
+	})
+	st.pkTargetQty = must(&excelize.Style{
+		Font:         &excelize.Font{Family: fontFam, Size: 9.5, Bold: true, Color: bodyColor},
+		Fill:         fillWhite,
+		CustomNumFmt: qtyFmt,
+		Border:       dataBorder,
+		Alignment:    &excelize.Alignment{Horizontal: "center", Vertical: "center"},
+	})
+	st.pkTargetQtyAlt = must(&excelize.Style{
+		Font:         &excelize.Font{Family: fontFam, Size: 9.5, Bold: true, Color: bodyColor},
+		Fill:         fillZebra,
+		CustomNumFmt: qtyFmt,
+		Border:       dataBorder,
+		Alignment:    &excelize.Alignment{Horizontal: "center", Vertical: "center"},
+	})
 	st.pkCheck = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: mutedColor},
+		Fill:      fillWhite,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
 	})
 	st.pkCheckMark = must(&excelize.Style{
-		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true},
-		Border:    thinAll,
+		Font:      &excelize.Font{Family: fontFam, Size: 10.5, Bold: true, Color: checkText},
+		Fill:      fillCheck,
+		Border:    dataBorder,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
+	})
+	st.pkPaguDash = must(&excelize.Style{
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: mutedColor},
+		Fill:      fillWhite,
+		Border:    dataBorder,
+		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
+	})
+	st.pkPaguDashAlt = must(&excelize.Style{
+		Font:      &excelize.Font{Family: fontFam, Size: 9.5, Color: mutedColor},
+		Fill:      fillZebra,
+		Border:    dataBorder,
+		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
 	})
 	return st, err
 }
@@ -406,7 +613,7 @@ func GenerateWorkbook(report model.MonthlyReport, printCfg model.PrintConfig) (*
 		return nil, err
 	}
 
-	st, err := buildStyles(f)
+	st, err := buildStyles(f, printCfg)
 	if err != nil {
 		return nil, err
 	}
@@ -666,11 +873,21 @@ func buildPCKASheet(f *excelize.File, st styles, report model.MonthlyReport, pri
 			_ = f.SetCellFormula(sh, fmt.Sprintf("L%d", row), fmt.Sprintf("IFERROR(J%d/F%d*100,0)", row, row))
 			_ = f.SetCellFormula(sh, fmt.Sprintf("M%d", row), fmt.Sprintf("L%d", row))
 
-			_ = f.SetCellStyle(sh, fmt.Sprintf("A%d", row), fmt.Sprintf("A%d", row), st.cellCenter)
-			_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", row), fmt.Sprintf("D%d", row), st.cellLeftWrap)
-			_ = f.SetCellStyle(sh, fmt.Sprintf("E%d", row), fmt.Sprintf("E%d", row), st.cellCenter)
-			_ = f.SetCellStyle(sh, fmt.Sprintf("F%d", row), fmt.Sprintf("K%d", row), st.cellCenterWrap)
-			_ = f.SetCellStyle(sh, fmt.Sprintf("L%d", row), fmt.Sprintf("M%d", row), st.cellScore)
+			cCenter := st.cellCenter
+			cLeft := st.cellLeftWrap
+			cWrap := st.cellCenterWrap
+			cScore := st.cellScore
+			if idx%2 == 1 {
+				cCenter = st.cellCenterAlt
+				cLeft = st.cellLeftWrapAlt
+				cWrap = st.cellCenterWrapAlt
+				cScore = st.cellScoreAlt
+			}
+			_ = f.SetCellStyle(sh, fmt.Sprintf("A%d", row), fmt.Sprintf("A%d", row), cCenter)
+			_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", row), fmt.Sprintf("D%d", row), cLeft)
+			_ = f.SetCellStyle(sh, fmt.Sprintf("E%d", row), fmt.Sprintf("E%d", row), cCenter)
+			_ = f.SetCellStyle(sh, fmt.Sprintf("F%d", row), fmt.Sprintf("K%d", row), cWrap)
+			_ = f.SetCellStyle(sh, fmt.Sprintf("L%d", row), fmt.Sprintf("M%d", row), cScore)
 
 			_ = f.SetRowHeight(sh, row, estimateRowHeight(k.Uraian, 56, 30))
 			row++
@@ -1036,12 +1253,13 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 	sh := sheetPK
 	kbbi := useKBBI(printCfg)
 
+	// Lebar kolom proporsional agar seluruh header, teks sasaran/indikator, dan 12 bulan tidak terpotong
 	widths := map[string]float64{
-		"A": 5.5, "B": 23.0, "C": 5.5, "D": 42.0,
-		"E": 10.5, "F": 11.5, "G": 10.5,
-		"H": 5.3, "I": 5.3, "J": 5.3, "K": 5.3, "L": 5.3, "M": 5.3,
-		"N": 5.3, "O": 5.3, "P": 5.3, "Q": 5.3, "R": 5.3, "S": 5.3,
-		"T": 21.0,
+		"A": 5.5, "B": 28.0, "C": 5.5, "D": 44.0,
+		"E": 11.5, "F": 13.0, "G": 11.5,
+		"H": 6.0, "I": 6.0, "J": 6.0, "K": 6.0, "L": 6.0, "M": 6.0,
+		"N": 6.0, "O": 6.0, "P": 6.0, "Q": 6.0, "R": 6.0, "S": 6.0,
+		"T": 20.0,
 	}
 	for col, w := range widths {
 		if err = f.SetColWidth(sh, col, col, w); err != nil {
@@ -1054,7 +1272,7 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 		pangkatLabel = "Pangkat/Gol.Ruang"
 	}
 
-	// Identitas pegawai kiri atas: merge A:B untuk label agar "Pangkat/Golongan Ruang" tidak terpotong
+	// Identitas pegawai kiri atas: label A:B, nilai C:G (berhenti sejajar kolom G, tidak meluber ke kolom bulan JAN)
 	meta := []struct {
 		lbl, val string
 	}{
@@ -1067,15 +1285,15 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 	for i, m := range meta {
 		r := 1 + i
 		_ = f.MergeCell(sh, fmt.Sprintf("A%d", r), fmt.Sprintf("B%d", r))
-		_ = f.MergeCell(sh, fmt.Sprintf("C%d", r), fmt.Sprintf("H%d", r))
+		_ = f.MergeCell(sh, fmt.Sprintf("C%d", r), fmt.Sprintf("G%d", r))
 		_ = f.SetCellValue(sh, fmt.Sprintf("A%d", r), m.lbl)
 		_ = f.SetCellValue(sh, fmt.Sprintf("C%d", r), m.val)
 		_ = f.SetCellStyle(sh, fmt.Sprintf("A%d", r), fmt.Sprintf("B%d", r), st.pkMetaLabel)
-		_ = f.SetCellStyle(sh, fmt.Sprintf("C%d", r), fmt.Sprintf("H%d", r), st.pkMetaValWrap)
-		_ = f.SetRowHeight(sh, r, 16)
+		_ = f.SetCellStyle(sh, fmt.Sprintf("C%d", r), fmt.Sprintf("G%d", r), st.pkMetaValWrap)
+		_ = f.SetRowHeight(sh, r, 17)
 	}
 
-	// Header SK kanan atas (N:T, baris 1-2 tebal)
+	// Header SK kanan atas (O:T, lebar lega dari blok identitas)
 	skLines := []struct {
 		text string
 		bold bool
@@ -1087,31 +1305,33 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 	}
 	for i, sl := range skLines {
 		r := 1 + i
-		_ = f.MergeCell(sh, fmt.Sprintf("N%d", r), fmt.Sprintf("T%d", r))
-		_ = f.SetCellValue(sh, fmt.Sprintf("N%d", r), sl.text)
+		_ = f.MergeCell(sh, fmt.Sprintf("O%d", r), fmt.Sprintf("T%d", r))
+		_ = f.SetCellValue(sh, fmt.Sprintf("O%d", r), sl.text)
 		if sl.bold {
-			_ = f.SetCellStyle(sh, fmt.Sprintf("N%d", r), fmt.Sprintf("T%d", r), st.skHeaderBold)
+			_ = f.SetCellStyle(sh, fmt.Sprintf("O%d", r), fmt.Sprintf("T%d", r), st.skHeaderBold)
 		} else {
-			_ = f.SetCellStyle(sh, fmt.Sprintf("N%d", r), fmt.Sprintf("T%d", r), st.skHeader)
+			_ = f.SetCellStyle(sh, fmt.Sprintf("O%d", r), fmt.Sprintf("T%d", r), st.skHeader)
 		}
 	}
 
-	// Judul PK
-	_ = f.MergeCell(sh, "A6", "T6")
-	_ = f.SetCellValue(sh, "A6", "FORMULIR PERJANJIAN KINERJA INDIVIDU")
-	_ = f.SetCellStyle(sh, "A6", "T6", st.title)
-	_ = f.SetRowHeight(sh, 6, 21)
+	// Spacer baris 6 agar judul tidak menempel ke tabel identitas
+	_ = f.SetRowHeight(sh, 6, 10)
+
+	// Judul PK (baris 7-8)
+	_ = f.MergeCell(sh, "A7", "T7")
+	_ = f.SetCellValue(sh, "A7", "FORMULIR PERJANJIAN KINERJA INDIVIDU")
+	_ = f.SetCellStyle(sh, "A7", "T7", st.title)
+	_ = f.SetRowHeight(sh, 7, 22)
 
 	subTitle := strings.ToUpper(strings.TrimSpace(report.Pegawai.Jabatan + " " + report.Pegawai.UnitKerja))
-	_ = f.MergeCell(sh, "A7", "T7")
-	_ = f.SetCellValue(sh, "A7", subTitle)
-	_ = f.SetCellStyle(sh, "A7", "T7", st.subTitle)
-	_ = f.SetRowHeight(sh, 7, 18)
-	_ = f.SetRowHeight(sh, 8, 8)
+	_ = f.MergeCell(sh, "A8", "T8")
+	_ = f.SetCellValue(sh, "A8", subTitle)
+	_ = f.SetCellStyle(sh, "A8", "T8", st.subTitle)
+	_ = f.SetRowHeight(sh, 8, 19)
 	_ = f.SetRowHeight(sh, 9, 8)
 
 	// Header tabel PK (baris 10-12)
-	for _, m := range []string{"A10:A11", "B10:B11", "C10:C11", "D10:D11", "E10:E11", "F10:F11", "G10:G11", "H10:S10", "H12:S12"} {
+	for _, m := range []string{"A10:A11", "B10:B11", "C10:C11", "D10:D11", "E10:E11", "F10:F11", "G10:G11", "H10:S10", "T10:T11", "C12:D12", "H12:S12"} {
 		parts := strings.Split(m, ":")
 		_ = f.MergeCell(sh, parts[0], parts[1])
 	}
@@ -1119,14 +1339,13 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 	_ = f.SetCellValue(sh, "B10", "SASARAN KEGIATAN")
 	_ = f.SetCellValue(sh, "C10", "NO")
 	_ = f.SetCellValue(sh, "D10", "INDIKATOR KINERJA")
-	_ = f.SetCellValue(sh, "E10", "TARGET MUTU")
+	_ = f.SetCellValue(sh, "E10", "TARGET MUTU (%)")
 	_ = f.SetCellValue(sh, "F10", "TARGET KUANTITAS")
 	_ = f.SetCellValue(sh, "G10", "SATUAN")
 	_ = f.SetCellValue(sh, "H10", "WAKTU PENYELESAIAN")
-	_ = f.SetCellValue(sh, "T10", "PAGU ANGGARAN")
-	_ = f.SetCellValue(sh, "T11", "(dalam rupiah)")
+	_ = f.SetCellValue(sh, "T10", "PAGU ANGGARAN\n(dalam rupiah)")
 
-	monthsShort := [12]string{"JAN", "FEB", "MAR", "APR", "MEI", "JUNI", "JULI", "AGUS", "SEP", "OKT", "NOV", "DES"}
+	monthsShort := [12]string{"JAN", "FEB", "MAR", "APR", "MEI", "JUN", "JUL", "AGU", "SEP", "OKT", "NOV", "DES"}
 	for i, ms := range monthsShort {
 		col, _ := excelize.ColumnNumberToName(8 + i)
 		_ = f.SetCellValue(sh, fmt.Sprintf("%s11", col), ms)
@@ -1136,23 +1355,37 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 	_ = f.SetRowHeight(sh, 11, 22)
 
 	for _, nc := range []struct{ c, l string }{
-		{"A", "(1)"}, {"B", "(2)"}, {"C", ""}, {"D", "(3)"}, {"E", "(4)"},
+		{"A", "(1)"}, {"B", "(2)"}, {"C", "(3)"}, {"E", "(4)"},
 		{"F", "(5)"}, {"G", "(6)"}, {"H", "(7)"}, {"T", "(8)"},
 	} {
-		if nc.l != "" {
-			_ = f.SetCellValue(sh, nc.c+"12", nc.l)
-		}
+		_ = f.SetCellValue(sh, nc.c+"12", nc.l)
 	}
 	_ = f.SetCellStyle(sh, "A12", "T12", st.tblHdrNumBotDbl)
 	_ = f.SetRowHeight(sh, 12, 19)
 
-	// Isi baris indikator (otomatis merge sasaran kegiatan sama + bagi tinggi baris bila teks sasaran panjang)
+	// Isi baris indikator (otomatis merge sasaran kegiatan sama + bagi tinggi baris bila teks panjang)
 	row := 13
 	sasaranStart := row
 	sasaranNo := 1
 	rowHeights := map[int]float64{}
 
 	for i, ind := range report.Indikator {
+		isAlt := i%2 == 1
+		cCenter := st.cellCenter
+		cSasaran := st.pkSasaran
+		cIndikator := st.pkIndikator
+		cMutu := st.pkTargetMutu
+		cQty := st.pkTargetQty
+		cPaguDash := st.pkPaguDash
+		if isAlt {
+			cCenter = st.cellCenterAlt
+			cSasaran = st.pkSasaranAlt
+			cIndikator = st.pkIndikatorAlt
+			cMutu = st.pkTargetMutuAlt
+			cQty = st.pkTargetQtyAlt
+			cPaguDash = st.pkPaguDashAlt
+		}
+
 		_ = f.SetCellValue(sh, fmt.Sprintf("A%d", row), sasaranNo)
 		_ = f.SetCellValue(sh, fmt.Sprintf("B%d", row), ind.SasaranKegiatan)
 		_ = f.SetCellValue(sh, fmt.Sprintf("C%d", row), i+1)
@@ -1167,25 +1400,34 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 
 		for m := 0; m < 12; m++ {
 			col, _ := excelize.ColumnNumberToName(8 + m)
-			mark := "_"
+			mark := "–"
 			cellStyle := st.pkCheck
 			if ind.PKBulanChecklist[m] {
-				mark = "√"
+				mark = "✓"
 				cellStyle = st.pkCheckMark
 			}
 			_ = f.SetCellValue(sh, fmt.Sprintf("%s%d", col, row), mark)
 			_ = f.SetCellStyle(sh, fmt.Sprintf("%s%d", col, row), fmt.Sprintf("%s%d", col, row), cellStyle)
 		}
-		_ = f.SetCellValue(sh, fmt.Sprintf("T%d", row), ind.PKPaguAnggaran)
 
-		_ = f.SetCellStyle(sh, fmt.Sprintf("A%d", row), fmt.Sprintf("A%d", row), st.cellCenter)
-		_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", row), fmt.Sprintf("B%d", row), st.pkSasaran)
-		_ = f.SetCellStyle(sh, fmt.Sprintf("C%d", row), fmt.Sprintf("C%d", row), st.cellCenter)
-		_ = f.SetCellStyle(sh, fmt.Sprintf("D%d", row), fmt.Sprintf("D%d", row), st.pkIndikator)
-		_ = f.SetCellStyle(sh, fmt.Sprintf("E%d", row), fmt.Sprintf("G%d", row), st.pkCheck)
-		_ = f.SetCellStyle(sh, fmt.Sprintf("T%d", row), fmt.Sprintf("T%d", row), st.pkCheck)
+		pagu := strings.TrimSpace(ind.PKPaguAnggaran)
+		if pagu == "" {
+			_ = f.SetCellValue(sh, fmt.Sprintf("T%d", row), "-")
+			_ = f.SetCellStyle(sh, fmt.Sprintf("T%d", row), fmt.Sprintf("T%d", row), cPaguDash)
+		} else {
+			_ = f.SetCellValue(sh, fmt.Sprintf("T%d", row), pagu)
+			_ = f.SetCellStyle(sh, fmt.Sprintf("T%d", row), fmt.Sprintf("T%d", row), cCenter)
+		}
 
-		rh := estimateRowHeight(ind.Nama, 40, 40)
+		_ = f.SetCellStyle(sh, fmt.Sprintf("A%d", row), fmt.Sprintf("A%d", row), cCenter)
+		_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", row), fmt.Sprintf("B%d", row), cSasaran)
+		_ = f.SetCellStyle(sh, fmt.Sprintf("C%d", row), fmt.Sprintf("C%d", row), cCenter)
+		_ = f.SetCellStyle(sh, fmt.Sprintf("D%d", row), fmt.Sprintf("D%d", row), cIndikator)
+		_ = f.SetCellStyle(sh, fmt.Sprintf("E%d", row), fmt.Sprintf("E%d", row), cMutu)
+		_ = f.SetCellStyle(sh, fmt.Sprintf("F%d", row), fmt.Sprintf("F%d", row), cQty)
+		_ = f.SetCellStyle(sh, fmt.Sprintf("G%d", row), fmt.Sprintf("G%d", row), cCenter)
+
+		rh := estimateRowHeight(ind.Nama, 40, 38) + 4
 		rowHeights[row] = rh
 		_ = f.SetRowHeight(sh, row, rh)
 
@@ -1198,7 +1440,7 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 				_ = f.SetCellStyle(sh, fmt.Sprintf("A%d", sasaranStart), fmt.Sprintf("A%d", row), st.cellCenter)
 				_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", sasaranStart), fmt.Sprintf("B%d", row), st.pkSasaran)
 			}
-			needed := estimateRowHeight(ind.SasaranKegiatan, 22, 42)
+			needed := estimateRowHeight(ind.SasaranKegiatan, 24, 38) + 14
 			totalH := 0.0
 			for rr := sasaranStart; rr <= row; rr++ {
 				totalH += rowHeights[rr]
@@ -1215,24 +1457,24 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 		row++
 	}
 
-	// Blok tanda tangan ganda (ANRI 5/2021: diakhiri koma, nama Title Case Bold tanpa garis bawah)
+	// Blok tanda tangan ganda simetris (B:D vs L:T; ANRI 5/2021: diakhiri koma, nama Title Case Bold tanpa garis bawah)
 	sigRow := row + 2
 	tanggalPK := strings.TrimSpace(report.TanggalPK)
 	if tanggalPK == "" {
-		tanggalPK = fmt.Sprintf("%s, 1 Januari %d", report.Pegawai.Kota, report.Tahun)
+		tanggalPK = calc.DefaultTanggalPK(report.Pegawai.Kota, report.Tahun)
 	}
-	_ = f.MergeCell(sh, fmt.Sprintf("K%d", sigRow), fmt.Sprintf("T%d", sigRow))
-	_ = f.SetCellValue(sh, fmt.Sprintf("K%d", sigRow), tanggalPK)
-	_ = f.SetCellStyle(sh, fmt.Sprintf("K%d", sigRow), fmt.Sprintf("T%d", sigRow), st.sigCenter)
+	_ = f.MergeCell(sh, fmt.Sprintf("L%d", sigRow), fmt.Sprintf("T%d", sigRow))
+	_ = f.SetCellValue(sh, fmt.Sprintf("L%d", sigRow), tanggalPK)
+	_ = f.SetCellStyle(sh, fmt.Sprintf("L%d", sigRow), fmt.Sprintf("T%d", sigRow), st.sigCenter)
 	_ = f.SetRowHeight(sh, sigRow, 18)
 
 	sigRow++
 	_ = f.MergeCell(sh, fmt.Sprintf("B%d", sigRow), fmt.Sprintf("D%d", sigRow))
 	_ = f.SetCellValue(sh, fmt.Sprintf("B%d", sigRow), "Atasan Pejabat Penilai,")
 	_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", sigRow), fmt.Sprintf("D%d", sigRow), st.sigCenter)
-	_ = f.MergeCell(sh, fmt.Sprintf("K%d", sigRow), fmt.Sprintf("T%d", sigRow))
-	_ = f.SetCellValue(sh, fmt.Sprintf("K%d", sigRow), "Pejabat Penilai,")
-	_ = f.SetCellStyle(sh, fmt.Sprintf("K%d", sigRow), fmt.Sprintf("T%d", sigRow), st.sigCenter)
+	_ = f.MergeCell(sh, fmt.Sprintf("L%d", sigRow), fmt.Sprintf("T%d", sigRow))
+	_ = f.SetCellValue(sh, fmt.Sprintf("L%d", sigRow), "Pejabat Penilai,")
+	_ = f.SetCellStyle(sh, fmt.Sprintf("L%d", sigRow), fmt.Sprintf("T%d", sigRow), st.sigCenter)
 	_ = f.SetRowHeight(sh, sigRow, 17)
 
 	for i := 0; i < 3; i++ {
@@ -1242,18 +1484,18 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 	_ = f.MergeCell(sh, fmt.Sprintf("B%d", nameRow), fmt.Sprintf("D%d", nameRow))
 	_ = f.SetCellValue(sh, fmt.Sprintf("B%d", nameRow), report.AtasanPenilai.Nama)
 	_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", nameRow), fmt.Sprintf("D%d", nameRow), sigNameStyle(st, printCfg))
-	_ = f.MergeCell(sh, fmt.Sprintf("K%d", nameRow), fmt.Sprintf("T%d", nameRow))
-	_ = f.SetCellValue(sh, fmt.Sprintf("K%d", nameRow), report.PejabatPenilai.Nama)
-	_ = f.SetCellStyle(sh, fmt.Sprintf("K%d", nameRow), fmt.Sprintf("T%d", nameRow), sigNameStyle(st, printCfg))
+	_ = f.MergeCell(sh, fmt.Sprintf("L%d", nameRow), fmt.Sprintf("T%d", nameRow))
+	_ = f.SetCellValue(sh, fmt.Sprintf("L%d", nameRow), report.PejabatPenilai.Nama)
+	_ = f.SetCellStyle(sh, fmt.Sprintf("L%d", nameRow), fmt.Sprintf("T%d", nameRow), sigNameStyle(st, printCfg))
 	_ = f.SetRowHeight(sh, nameRow, 18)
 
 	nipRow := nameRow + 1
 	_ = f.MergeCell(sh, fmt.Sprintf("B%d", nipRow), fmt.Sprintf("D%d", nipRow))
 	_ = f.SetCellValue(sh, fmt.Sprintf("B%d", nipRow), formatNIPDisplay(report.AtasanPenilai.NIP, printCfg))
 	_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", nipRow), fmt.Sprintf("D%d", nipRow), st.sigCenter)
-	_ = f.MergeCell(sh, fmt.Sprintf("K%d", nipRow), fmt.Sprintf("T%d", nipRow))
-	_ = f.SetCellValue(sh, fmt.Sprintf("K%d", nipRow), formatNIPDisplay(report.PejabatPenilai.NIP, printCfg))
-	_ = f.SetCellStyle(sh, fmt.Sprintf("K%d", nipRow), fmt.Sprintf("T%d", nipRow), st.sigCenter)
+	_ = f.MergeCell(sh, fmt.Sprintf("L%d", nipRow), fmt.Sprintf("T%d", nipRow))
+	_ = f.SetCellValue(sh, fmt.Sprintf("L%d", nipRow), formatNIPDisplay(report.PejabatPenilai.NIP, printCfg))
+	_ = f.SetCellStyle(sh, fmt.Sprintf("L%d", nipRow), fmt.Sprintf("T%d", nipRow), st.sigCenter)
 	_ = f.SetRowHeight(sh, nipRow, 17)
 
 	footRow := nipRow + 2
@@ -1268,7 +1510,7 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 		{penjelasanHeading, true},
 		{"1. Pada kolom 1 diisi nomor urut.", false},
 		{"2. Pada kolom 2 diisi sasaran kegiatan terkait pelaksanaan tugas dan fungsi jabatan.", false},
-		{"3. Pada kolom 3 diisi variabel untuk mencapai sasaran kegiatan.", false},
+		{"3. Pada kolom 3 diisi indikator kinerja untuk mencapai sasaran kegiatan.", false},
 		{`4. Pada kolom 4 diisi target capaian kinerja berupa ukuran kualitas ("persentase").`, false},
 		{`5. Pada kolom 5 diisi target capaian kinerja berupa ukuran kuantitas ("jumlah").`, false},
 		{"6. Pada kolom 6 diisi satuan dari hasil capaian kinerja.", false},

@@ -61,13 +61,14 @@ func testDirWritable(dir string) bool {
 	return true
 }
 
-// DefaultPrintConfig mengembalikan pengaturan kertas default (Folio F4, Landscape, 1 Halaman Penuh, Standar KBBI/BKN).
+// DefaultPrintConfig mengembalikan pengaturan kertas & tema Excel default (Folio F4, Landscape, 1 Halaman Penuh, Standar KBBI/BKN, Modern Navy).
 func DefaultPrintConfig() model.PrintConfig {
 	return model.PrintConfig{
 		PaperSize:       "folio",
 		Orientation:     "landscape",
 		FitMode:         "fit_one_page",
 		WritingStandard: "kbbi_bkn",
+		ExcelTheme:      "modern_navy",
 	}
 }
 
@@ -106,6 +107,12 @@ func NormalizePrintConfig(cfg model.PrintConfig) model.PrintConfig {
 		cfg.WritingStandard = "raw"
 	default:
 		cfg.WritingStandard = "kbbi_bkn"
+	}
+	switch strings.ToLower(strings.TrimSpace(cfg.ExcelTheme)) {
+	case "classic_bw":
+		cfg.ExcelTheme = "classic_bw"
+	default:
+		cfg.ExcelTheme = "modern_navy"
 	}
 	return cfg
 }
@@ -159,7 +166,7 @@ func DefaultAppData() model.AppData {
 	}
 
 	sasaran := "Terciptanya Proses Peradilan yang Transparan dan Akuntabel serta Pelaksanaan Kegiatan Administrasi pada Bagian Kepaniteraan Pidana"
-	checklistDefault := [12]bool{false, true, true, true, true, true, true, true, true, true, true, true}
+	checklistDefault := [12]bool{true, true, true, true, true, true, true, true, true, true, true, true}
 
 	master := []model.Indikator{
 		{
@@ -250,7 +257,7 @@ func DefaultAppData() model.AppData {
 		Bulan:          12,
 		Tahun:          2026,
 		TanggalTTD:     "Pagar Alam, 30 Desember 2026",
-		TanggalPK:      "Pagar Alam, 1 Juli 2026",
+		TanggalPK:      "Pagar Alam, 2 Januari 2026",
 		Pegawai:        profile,
 		PejabatPenilai: pejabat,
 		AtasanPenilai:  atasan,
@@ -453,7 +460,7 @@ func (s *Store) CreateReport(tahun, bulan int, cloneFromID string, copyRealisasi
 	pejabat := s.data.PejabatPenilai
 	atasan := s.data.AtasanPenilai
 	sk := s.data.SKHeader
-	tanggalPK := fmt.Sprintf("%s, 1 Januari %d", profile.Kota, tahun)
+	tanggalPK := calc.DefaultTanggalPK(profile.Kota, tahun)
 
 	var foundSource *model.MonthlyReport
 	if cloneFromID != "" {

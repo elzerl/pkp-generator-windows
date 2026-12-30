@@ -4,13 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PKP Generator — Pengadilan Negeri Pagar Alam</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="icon" type="image/x-icon" href="favicon.ico" />
-  <link rel="shortcut icon" href="favicon.ico" />
-  <link rel="apple-touch-icon" href="icon-256.png" />
+  <link rel="icon" type="image/x-icon" href="favicon.ico?v=1.4.0" />
+  <link rel="shortcut icon" type="image/x-icon" href="favicon.ico?v=1.4.0" />
+  <link rel="icon" type="image/png" sizes="256x256" href="icon-256.png?v=1.4.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1.4.0" />
+  <link rel="apple-touch-icon" href="icon-256.png?v=1.4.0" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#0f172a" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=1.4.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -18,7 +19,7 @@
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark brand-mark-img">
-          <img src="favicon.svg" alt="Ikon PKP Generator" />
+          <img src="favicon.svg?v=1.4.0" alt="Ikon PKP Generator" />
         </div>
         <div class="brand-text">
           <div class="brand-title">PKP Generator</div>
@@ -53,7 +54,7 @@
         <div class="sidebar-meta">
           <div class="sidebar-meta-row">
             <span class="meta-label">Periode Aktif</span>
-            <span id="sidebar-version-badge" class="version-pill">v1.3.0</span>
+            <span id="sidebar-version-badge" class="version-pill">v1.4.0</span>
           </div>
           <div id="sidebar-active-period" class="meta-value">—</div>
           <div class="sidebar-meta-sub">
@@ -79,6 +80,7 @@
           <div id="update-banner-notes" class="update-banner-notes"></div>
         </div>
         <div class="btn-row">
+          <a id="update-banner-setup-link" class="btn btn-outline btn-sm" href="https://github.com/elzerl/pkp-generator-windows/raw/main/release/PKP-Generator-Setup.exe" target="_blank" rel="noopener">📦 Setup Installer</a>
           <a id="update-banner-link" class="btn btn-outline btn-sm" href="https://github.com/elzerl/pkp-generator-windows/raw/main/release/PKP-Generator.exe" target="_blank" rel="noopener">Unduh Manual</a>
           <button id="btn-banner-apply-update" class="btn btn-success btn-sm">⬇ Sinkronkan &amp; Update</button>
           <button id="btn-banner-dismiss" class="btn-dismiss" title="Sembunyikan sementara">×</button>
@@ -92,6 +94,7 @@
           <p id="page-subtitle">Otomatisasi 3 sheet resmi (PCKA.SDMA, REKAP, PK) dengan rumus Excel aktif</p>
         </div>
         <div class="topbar-actions">
+          <button id="btn-topbar-update" class="topbar-update-pill checking" type="button" title="Status pembaruan aplikasi — klik untuk melihat atau cek ulang">⏳ Cek Update...</button>
           <select id="report-selector" class="select-compact" title="Pilih bulan laporan"></select>
           <button id="btn-new-month" class="btn btn-outline">+ Bulan Baru</button>
           <button id="btn-save-output" class="btn btn-outline">Simpan ke Output</button>
@@ -194,6 +197,13 @@
                 <select id="print-standard" class="select-compact" title="Aturan penulisan nama, gelar, NIP, pangkat, dan judul pada Excel">
                   <option value="kbbi_bkn">KBBI (EYD V) &amp; BKN</option>
                   <option value="raw">Input Asli (Manual)</option>
+                </select>
+              </label>
+              <label class="field-inline">
+                <span>Tema Excel</span>
+                <select id="print-theme" class="select-compact" title="Tema warna pada 3 sheet laporan Excel">
+                  <option value="modern_navy">Modern Navy &amp; Emas</option>
+                  <option value="classic_bw">Klasik Hemat Tinta</option>
                 </select>
               </label>
             </div>
@@ -415,7 +425,14 @@
               <h2>Target Tahunan &amp; Checklist Perjanjian Kinerja (Sheet PK)</h2>
               <p class="card-desc">Mengatur target tahunan dan tanda centang waktu penyelesaian (JAN–DES) pada sheet <code>PK</code>.</p>
             </div>
-            <button id="btn-save-pk" class="btn btn-primary">Simpan Data PK</button>
+            <div class="btn-row">
+              <button id="btn-calc-pk-targets" class="btn btn-outline btn-sm" type="button" title="Hitung otomatis target tahunan = total target kegiatan bulanan × jumlah bulan tercentang">⚡ Hitung Target dari Kegiatan</button>
+              <label class="checkbox-inline">
+                <input id="chk-save-pk-master" type="checkbox" checked />
+                <span>Simpan juga ke Template Master</span>
+              </label>
+              <button id="btn-save-pk" class="btn btn-primary">Simpan Data PK</button>
+            </div>
           </div>
           <div class="alert-box info" style="margin-bottom:12px">
             <strong>Jadwal Dokumen:</strong> Sheet <strong><code>PK</code></strong> bersifat <strong>tahunan</strong> (dibuat 1 kali di awal tahun anggaran, target kuantitas = akumulasi 1 tahun sesuai bulan yang dicentang <code>JAN–DES</code>). Tanggal PK hanya diubah bila ada revisi/perubahan PK, mutasi jabatan, atau pergantian pejabat penilai. Sebaliknya, <strong><code>PCKA.SDMA</code></strong> dan <strong><code>REKAP</code></strong> bersifat <strong>bulanan</strong>.
@@ -480,7 +497,7 @@
           <div class="status-grid">
             <div class="status-box">
               <div class="status-label">Versi Saat Ini</div>
-              <div id="upd-current-ver" class="status-value">v1.3.0</div>
+              <div id="upd-current-ver" class="status-value">v1.4.0</div>
             </div>
             <div class="status-box">
               <div class="status-label">Status Pembaruan</div>
@@ -642,6 +659,39 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <!-- Modal Notifikasi Pembaruan Aplikasi -->
+  <div id="modal-update-notif" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog update-modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h3 id="upd-modal-title">🔔 Pembaruan Tersedia!</h3>
+          <div id="upd-modal-date" class="hint" style="margin:2px 0 0">Rilis baru siap dipasang</div>
+        </div>
+        <button class="modal-close" data-close="modal-update-notif">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="update-ver-compare">
+          <span id="upd-modal-old" class="update-ver-old">v1.3.0</span>
+          <span>→</span>
+          <span id="upd-modal-new" class="update-ver-new">v1.4.0</span>
+        </div>
+        <div style="font-weight:700;font-size:13px;color:#0f172a">Apa yang baru:</div>
+        <ul id="upd-modal-changelog" class="update-changelog-list"></ul>
+        <div class="alert-box info">
+          <strong>Aman untuk Data Lokal:</strong> Seluruh riwayat laporan (<code>pkp_data.json</code>) dan folder <code>Output_Laporan</code> tetap tersimpan utuh dan tidak akan terhapus.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close="modal-update-notif" type="button">Nanti Saja</button>
+        <div class="btn-row">
+          <a id="upd-modal-setup-link" class="btn btn-outline" href="https://github.com/elzerl/pkp-generator-windows/raw/main/release/PKP-Generator-Setup.exe" target="_blank" rel="noopener">📦 Unduh Setup Installer (.exe)</a>
+          <button id="btn-modal-apply-update" class="btn btn-success" type="button">⬇ Sinkronkan &amp; Update Otomatis</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=1.4.0"></script>
 </body>
 </html>

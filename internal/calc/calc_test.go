@@ -118,3 +118,18 @@ func TestDefaultTanggalTTD(t *testing.T) {
 		t.Fatalf("unexpected dec date: %q", gotDec)
 	}
 }
+
+func TestDefaultTanggalPK(t *testing.T) {
+	// 2 Jan 2026 adalah Jumat
+	if got := DefaultTanggalPK("Pagar Alam", 2026); got != "Pagar Alam, 2 Januari 2026" {
+		t.Fatalf("expected 2 Januari 2026, got %q", got)
+	}
+	// 2 Jan 2027 adalah Sabtu -> geser ke Senin 4 Januari 2027
+	if got := DefaultTanggalPK("Pagar Alam", 2027); got != "Pagar Alam, 4 Januari 2027" {
+		t.Fatalf("expected 4 Januari 2027, got %q", got)
+	}
+	// 2 Jan 2028 adalah Minggu -> geser ke Senin 3 Januari 2028
+	if got := DefaultTanggalPK("Pagar Alam", 2028); got != "Pagar Alam, 3 Januari 2028" {
+		t.Fatalf("expected 3 Januari 2028, got %q", got)
+	}
+}

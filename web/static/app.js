@@ -159,17 +159,18 @@
     });
     const active = getActiveReport();
     $("sidebar-active-period").textContent = active ? `${MONTHS[active.bulan]} ${active.tahun}` : "—";
-    const ver = state.app_version || "1.3.0";
+    const ver = state.app_version || "1.4.0";
     $("sidebar-version-badge").textContent = `v${ver}`;
     $("upd-current-ver").textContent = `v${ver}`;
-    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_one_page", writing_standard: "kbbi_bkn" };
+    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_one_page", writing_standard: "kbbi_bkn", excel_theme: "modern_navy" };
     const paperLbl = pc.paper_size === "a4" ? "A4" : "Folio (F4)";
     const orientLbl = pc.orientation === "portrait" ? "Portrait" : "Landscape";
     const fitLbl = pc.fit_mode === "fit_width" ? "Lebar 1 Halaman" : "1 Halaman Penuh";
     const stdLbl = pc.writing_standard === "raw" ? "Input Asli" : "KBBI/EYD V & BKN";
+    const themeLbl = pc.excel_theme === "classic_bw" ? "Klasik Hemat Tinta" : "Modern Navy";
     $("sidebar-paper-pill").textContent = paperLbl;
     const sumEl = $("cfg-print-summary");
-    if (sumEl) sumEl.textContent = `Format aktif: ${paperLbl} • ${orientLbl} • ${fitLbl} • ${stdLbl}`;
+    if (sumEl) sumEl.textContent = `Format aktif: ${paperLbl} • ${orientLbl} • ${fitLbl} • ${stdLbl} • ${themeLbl}`;
   }
 
   let qaBannerDismissedFor = "";
@@ -257,11 +258,12 @@
     $("rep-bulan").value = draftReport.bulan;
     $("rep-tahun").value = draftReport.tahun;
     $("rep-tanggal-ttd").value = draftReport.tanggal_ttd || "";
-    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_one_page", writing_standard: "kbbi_bkn" };
+    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_one_page", writing_standard: "kbbi_bkn", excel_theme: "modern_navy" };
     $("print-paper").value = pc.paper_size || "folio";
     $("print-orient").value = pc.orientation || "landscape";
     $("print-fit").value = pc.fit_mode || "fit_one_page";
     if ($("print-standard")) $("print-standard").value = pc.writing_standard || "kbbi_bkn";
+    if ($("print-theme")) $("print-theme").value = pc.excel_theme || "modern_navy";
     renderKPIs();
 
     const calc = calcLive(draftReport);
@@ -377,18 +379,19 @@
     });
   }
 
-  async function saveCurrentReport() {
+  async function saveCurrentReport(alsoUpdateMaster = false) {
     if (!draftReport) return;
+    const updateMaster = alsoUpdateMaster === true;
     draftReport.bulan = Number($("rep-bulan").value);
     draftReport.tahun = Number($("rep-tahun").value);
     draftReport.tanggal_ttd = $("rep-tanggal-ttd").value.trim();
     try {
       const res = await api(`/api/reports/${encodeURIComponent(draftReport.id)}`, {
         method: "PUT",
-        body: JSON.stringify({ report: draftReport, also_update_master: false }),
+        body: JSON.stringify({ report: draftReport, also_update_master: updateMaster }),
       });
       applyState(res);
-      toast("Perubahan laporan berhasil disimpan!", "success");
+      toast(updateMaster ? "Data PK & Template Master berhasil disimpan!" : "Perubahan laporan berhasil disimpan!", "success");
     } catch (e) {
       toast("Gagal menyimpan: " + e.message, "error");
     }
@@ -685,13 +688,15 @@
       orientation: $("print-orient").value,
       fit_mode: $("print-fit").value,
       writing_standard: $("print-standard") ? $("print-standard").value : "kbbi_bkn",
+      excel_theme: $("print-theme") ? $("print-theme").value : "modern_navy",
     };
     try {
       const res = await api("/api/print-config", { method: "PUT", body: JSON.stringify(body) });
       applyState(res);
       const lbl = body.paper_size === "a4" ? "A4" : "Folio / F4";
       const sLbl = body.writing_standard === "raw" ? "Input Asli" : "KBBI (EYD V) & BKN";
-      toast(`Disimpan: ${lbl} • ${sLbl}`, "success");
+      const tLbl = body.excel_theme === "classic_bw" ? "Klasik Hemat Tinta" : "Modern Navy";
+      toast(`Disimpan: ${lbl} • ${sLbl} • ${tLbl}`, "success");
     } catch (e) {
       toast("Gagal menyimpan pengaturan cetak: " + e.message, "error");
     }
@@ -1009,9 +1014,34 @@
     }
   }
 
+  const DEFAULT_SETUP_URL = "https://github.com/elzerl/pkp-generator-windows/raw/main/release/PKP-Generator-Setup.exe";
   let latestUpdateResult = null;
+  let updateModalShownThisSession = false;
+
+  function setTopbarUpdatePill(mode, text) {
+    const pill = $("btn-topbar-update");
+    if (!pill) return;
+    pill.className = "topbar-update-pill " + mode;
+    pill.textContent = text;
+  }
+
+  function openUpdateModal(res) {
+    if (!res) return;
+    $("upd-modal-title").textContent = `🔔 Pembaruan Tersedia: v${res.latest_version}`;
+    $("upd-modal-date").textContent = `Dirilis: ${res.released_at || "-"} • Sumber: GitHub`;
+    $("upd-modal-old").textContent = `v${res.current_version}`;
+    $("upd-modal-new").textContent = `v${res.latest_version}`;
+    const listEl = $("upd-modal-changelog");
+    const items = (res.changelog && res.changelog.length) ? res.changelog : ["Pembaruan dan perbaikan stabilitas aplikasi."];
+    listEl.innerHTML = items.map((c) => `<li>${esc(c)}</li>`).join("");
+    const setupLink = $("upd-modal-setup-link");
+    if (setupLink) setupLink.href = res.setup_url || DEFAULT_SETUP_URL;
+    $("modal-update-notif").classList.remove("hidden");
+  }
+
   async function checkForUpdates(silent = false) {
     if (!silent) $("upd-status-text").textContent = "Memeriksa...";
+    setTopbarUpdatePill("checking", "⏳ Cek Update...");
     try {
       const res = await api("/api/update/check");
       latestUpdateResult = res;
@@ -1020,8 +1050,13 @@
         state.data.update_config.last_checked_at = res.checked_at;
       }
 
+      const setupUrl = res.setup_url || DEFAULT_SETUP_URL;
+      if ($("update-banner-setup-link")) $("update-banner-setup-link").href = setupUrl;
+      if ($("upd-modal-setup-link")) $("upd-modal-setup-link").href = setupUrl;
+
       const notesHtml = (res.changelog || []).map((c) => `• ${esc(c)}`).join("<br>");
       if (res.update_available) {
+        setTopbarUpdatePill("available", `🔔 Update v${res.latest_version}!`);
         $("upd-status-text").textContent = `Tersedia v${res.latest_version}!`;
         $("upd-status-text").style.color = "#b45309";
         $("update-dot").classList.remove("hidden");
@@ -1033,7 +1068,12 @@
         $("upd-changelog-box").classList.remove("hidden");
         $("upd-changelog-box").innerHTML = `<strong>Pembaruan v${esc(res.latest_version)} (${esc(res.released_at || "-")})</strong><br>${notesHtml}`;
         toast(`🔔 Update tersedia: v${res.latest_version}! Klik "Sinkronkan & Update".`, "success");
+        if (!updateModalShownThisSession || !silent) {
+          updateModalShownThisSession = true;
+          openUpdateModal(res);
+        }
       } else {
+        setTopbarUpdatePill("latest", `✓ v${res.current_version} Terbaru`);
         $("upd-status-text").textContent = `Sudah terbaru (v${res.current_version})`;
         $("upd-status-text").style.color = "#059669";
         $("update-dot").classList.add("hidden");
@@ -1043,8 +1083,9 @@
         if (!silent) toast(`Aplikasi sudah menggunakan versi terbaru (v${res.current_version}).`, "success");
       }
     } catch (e) {
+      setTopbarUpdatePill("offline", "⚠️ Update Offline");
       $("upd-status-text").textContent = "Offline / gagal cek";
-      $("upd-status-text").style.color = "#64748b";
+      $("upd-status-text").style.color = "#9a3412";
       if (!silent) toast("Gagal mengecek pembaruan: " + e.message, "error");
     }
   }
@@ -1052,17 +1093,22 @@
   async function applyAppUpdate() {
     const verLabel = latestUpdateResult ? `v${latestUpdateResult.latest_version}` : "terbaru";
     if (!confirm(`Unduh, verifikasi SHA-256, dan pasang PKP Generator ${verLabel}?\n\nData lokal Anda (pkp_data.json) tetap aman dan tidak akan terhapus.`)) return;
-    const btns = [$("btn-banner-apply-update"), $("btn-apply-update-settings")].filter(Boolean);
+    const btns = [$("btn-banner-apply-update"), $("btn-apply-update-settings"), $("btn-modal-apply-update")].filter(Boolean);
     btns.forEach((b) => { b.disabled = true; b.textContent = "⏳ Mengunduh..."; });
     try {
       const res = await api("/api/update/apply", { method: "POST" });
       toast(res.message || "Pembaruan selesai!", "success");
       $("update-banner").classList.add("hidden");
+      $("modal-update-notif").classList.add("hidden");
       $("upd-status-text").textContent = `Diperbarui ke v${res.version}`;
+      setTopbarUpdatePill("latest", `✓ Diperbarui v${res.version}`);
     } catch (e) {
       toast("Gagal memperbarui: " + e.message, "error");
     } finally {
-      btns.forEach((b) => { b.disabled = false; b.textContent = "⬇ Sinkronkan & Update"; });
+      btns.forEach((b) => {
+        b.disabled = false;
+        b.textContent = b.id === "btn-modal-apply-update" ? "⬇ Sinkronkan & Update Otomatis" : "⬇ Sinkronkan & Update";
+      });
     }
   }
 
@@ -1365,7 +1411,24 @@
       }
     });
 
-    $("btn-save-pk").addEventListener("click", saveCurrentReport);
+    if ($("btn-calc-pk-targets")) {
+      $("btn-calc-pk-targets").addEventListener("click", () => {
+        if (!draftReport) return;
+        let updated = 0;
+        (draftReport.indikator || []).forEach((ind) => {
+          const activeMonths = (ind.pk_bulan_checklist || []).filter(Boolean).length;
+          const monthlySum = (ind.kegiatan || []).reduce((acc, k) => acc + (Number(k.target) || 0), 0);
+          ind.pk_target_kuantitas = Math.round(monthlySum * activeMonths);
+          updated++;
+        });
+        renderProfilAndPKTab();
+        toast(`Target tahunan ${updated} indikator dihitung otomatis (total target bulanan × bulan tercentang). Klik Simpan Data PK.`, "success");
+      });
+    }
+    $("btn-save-pk").addEventListener("click", () => {
+      const saveMaster = $("chk-save-pk-master") ? $("chk-save-pk-master").checked : false;
+      saveCurrentReport(saveMaster);
+    });
     $("btn-add-rekap-extra").addEventListener("click", () => {
       if (!draftReport) return;
       if (!draftReport.rekap_extra) draftReport.rekap_extra = [];
@@ -1483,8 +1546,8 @@
       $("btn-apply-std-normalize").addEventListener("click", applyStandardsNormalize);
     }
 
-    // Persistent Print Setup & Writing Standard (auto-save)
-    ["print-paper", "print-orient", "print-fit", "print-standard"].forEach((id) => {
+    // Persistent Print Setup, Writing Standard & Excel Theme (auto-save)
+    ["print-paper", "print-orient", "print-fit", "print-standard", "print-theme"].forEach((id) => {
       if ($(id)) $(id).addEventListener("change", savePrintConfig);
     });
 
@@ -1499,8 +1562,18 @@
     // Update Notification & GitHub Sync
     $("btn-sidebar-check-update").addEventListener("click", () => checkForUpdates(false));
     $("btn-check-update").addEventListener("click", () => checkForUpdates(false));
+    if ($("btn-topbar-update")) {
+      $("btn-topbar-update").addEventListener("click", () => {
+        if (latestUpdateResult && latestUpdateResult.update_available) {
+          openUpdateModal(latestUpdateResult);
+        } else {
+          checkForUpdates(false);
+        }
+      });
+    }
     $("btn-banner-apply-update").addEventListener("click", applyAppUpdate);
     $("btn-apply-update-settings").addEventListener("click", applyAppUpdate);
+    if ($("btn-modal-apply-update")) $("btn-modal-apply-update").addEventListener("click", applyAppUpdate);
     $("btn-banner-dismiss").addEventListener("click", () => $("update-banner").classList.add("hidden"));
     $("btn-save-update-cfg").addEventListener("click", async () => {
       try {
@@ -1536,8 +1609,11 @@
       const res = await api("/api/state");
       applyState(res);
       const ucfg = res.data && res.data.update_config;
-      if (ucfg && ucfg.auto_check_on_startup) {
-        setTimeout(() => checkForUpdates(true), 700);
+      if (!ucfg || ucfg.auto_check_on_startup !== false) {
+        setTimeout(() => checkForUpdates(true), 500);
+        setInterval(() => checkForUpdates(true), 30 * 60 * 1000);
+      } else {
+        setTopbarUpdatePill("latest", `v${res.app_version || "1.4.0"}`);
       }
     } catch (e) {
       toast("Gagal memuat data awal: " + e.message, "error");

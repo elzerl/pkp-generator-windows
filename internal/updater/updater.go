@@ -18,23 +18,38 @@ import (
 )
 
 // CurrentVersion adalah versi build aplikasi saat ini.
-const CurrentVersion = "1.3.0"
+const CurrentVersion = "1.4.0"
 
-// ManifestURL membentuk URL raw version.json pada repository GitHub.
-func ManifestURL(cfg model.UpdateConfig) string {
-	owner := strings.TrimSpace(cfg.RepoOwner)
+func normalizeRepoCfg(cfg model.UpdateConfig) (owner, repo, branch string) {
+	owner = strings.TrimSpace(cfg.RepoOwner)
 	if owner == "" {
 		owner = "elzerl"
 	}
-	repo := strings.TrimSpace(cfg.RepoName)
+	repo = strings.TrimSpace(cfg.RepoName)
 	if repo == "" {
 		repo = "pkp-generator-windows"
 	}
-	branch := strings.TrimSpace(cfg.Branch)
+	branch = strings.TrimSpace(cfg.Branch)
 	if branch == "" {
 		branch = "main"
 	}
+	return owner, repo, branch
+}
+
+// ManifestURL membentuk URL raw version.json utama pada repository GitHub.
+func ManifestURL(cfg model.UpdateConfig) string {
+	owner, repo, branch := normalizeRepoCfg(cfg)
 	return fmt.Sprintf("https://raw.githubusercontent.com/%s/%s/%s/version.json", owner, repo, branch)
+}
+
+// FallbackManifestURLs mengembalikan daftar URL manifest berurutan (raw GitHub -> GitHub API tanpa cache -> jsDelivr).
+func FallbackManifestURLs(cfg model.UpdateConfig) []string {
+	owner, repo, branch := normalizeRepoCfg(cfg)
+	return []string{
+		fmt.Sprintf("https://raw.githubusercontent.com/%s/%s/%s/version.json", owner, repo, branch),
+		fmt.Sprintf("https://api.github.com/repos/%s/%s/contents/version.json?ref=%s", owner, repo, branch),
+		fmt.Sprintf("https://cdn.jsdelivr.net/gh/%s/%s@%s/version.json", owner, repo, branch),
+	}
 }
 
 // CompareSemVer membandingkan dua versi semver (mengembalikan 1 jika a > b, -1 jika a < b, 0 jika sama).
@@ -69,10 +84,18 @@ func parseSemVer(v string) [3]int {
 	return out
 }
 
-// CheckUpdate mengecek pembaruan ke GitHub berdasarkan UpdateConfig.
+// CheckUpdate mengecek pembaruan ke GitHub dengan mencoba daftar URL fallback secara berurutan.
 func CheckUpdate(ctx context.Context, cfg model.UpdateConfig) (model.UpdateCheckResult, error) {
-	url := ManifestURL(cfg)
-	return CheckUpdateFromURL(ctx, url)
+	urls := FallbackManifestURLs(cfg)
+	var lastErr error
+	for _, u := range urls {
+		res, err := CheckUpdateFromURL(ctx, u)
+		if err == nil {
+			return res, nil
+		}
+		lastErr = err
+	}
+	return model.UpdateCheckResult{}, fmt.Errorf("semua sumber pembaruan GitHub gagal dihubungi: %w", lastErr)
 }
 
 // CheckUpdateFromURL membaca manifest version.json dari URL tertentu dan membandingkan dengan CurrentVersion.
@@ -88,7 +111,11 @@ func CheckUpdateFromURL(ctx context.Context, manifestURL string) (model.UpdateCh
 		return model.UpdateCheckResult{}, err
 	}
 	req.Header.Set("Cache-Control", "no-cache")
+	req.Header.Set("Pragma", "no-cache")
 	req.Header.Set("User-Agent", "PKP-Generator/"+CurrentVersion)
+	if strings.Contains(manifestURL, "api.github.com/repos/") {
+		req.Header.Set("Accept", "application/vnd.github.raw+json")
+	}
 
 	client := &http.Client{Timeout: 12 * time.Second}
 	resp, err := client.Do(req)
@@ -119,6 +146,8 @@ func CheckUpdateFromURL(ctx context.Context, manifestURL string) (model.UpdateCh
 		LatestVersion:   strings.TrimSpace(manifest.Version),
 		UpdateAvailable: CompareSemVer(manifest.Version, CurrentVersion) > 0,
 		DownloadURL:     strings.TrimSpace(manifest.DownloadURL),
+		SetupURL:        strings.TrimSpace(manifest.SetupURL),
+		SetupSHA256:     strings.ToLower(strings.TrimSpace(manifest.SetupSHA256)),
 		ReleasedAt:      strings.TrimSpace(manifest.ReleasedAt),
 		SHA256:          strings.ToLower(strings.TrimSpace(manifest.SHA256)),
 		Changelog:       manifest.Changelog,

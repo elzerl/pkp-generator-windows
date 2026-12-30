@@ -142,6 +142,42 @@ func TestGenerateWorkbookAlbaitDesember2026FolioKBBIBKN(t *testing.T) {
 	if err == nil && h10Val != "Sangat Baik" {
 		t.Fatalf("expected REKAP!H10='Sangat Baik', got %q", h10Val)
 	}
+
+	// Verifikasi perbaikan layout sheet PK & tema Modern Navy & Emas
+	if c12, _ := f.GetCellValue("PK", "C12"); c12 != "(3)" {
+		t.Fatalf("expected PK!C12='(3)', got %q", c12)
+	}
+	if t10, _ := f.GetCellValue("PK", "T10"); !strings.Contains(t10, "PAGU ANGGARAN") {
+		t.Fatalf("expected PK!T10 to contain 'PAGU ANGGARAN', got %q", t10)
+	}
+	wantMonths := [12]string{"JAN", "FEB", "MAR", "APR", "MEI", "JUN", "JUL", "AGU", "SEP", "OKT", "NOV", "DES"}
+	for i, wm := range wantMonths {
+		col, _ := excelizeCol(8 + i)
+		if got, _ := f.GetCellValue("PK", col+"11"); got != wm {
+			t.Fatalf("expected PK!%s11=%q, got %q", col, wm, got)
+		}
+	}
+	if e13FmtID, err := f.GetCellStyle("PK", "E13"); err == nil {
+		stObj, err := f.GetStyle(e13FmtID)
+		if err != nil || stObj.CustomNumFmt == nil || *stObj.CustomNumFmt != `0"%"` {
+			t.Fatalf("expected PK!E13 custom num fmt 0\"%%\", got %+v err=%v", stObj.CustomNumFmt, err)
+		}
+	}
+	if chk, _ := f.GetCellValue("PK", "H13"); chk != "✓" {
+		t.Fatalf("expected PK!H13='✓' (12 months active default), got %q", chk)
+	}
+	if hdrStyleID, err := f.GetCellStyle("PK", "A10"); err == nil {
+		stObj, err := f.GetStyle(hdrStyleID)
+		if err != nil || stObj.Fill.Color == nil || len(stObj.Fill.Color) == 0 || !strings.EqualFold(stObj.Fill.Color[0], "1B365D") {
+			t.Fatalf("expected Modern Navy header fill #1B365D on PK!A10, got %+v err=%v", stObj.Fill.Color, err)
+		}
+	}
+	if banStyleID, err := f.GetCellStyle("PCKA.SDMA", "A11"); err == nil {
+		stObj, err := f.GetStyle(banStyleID)
+		if err != nil || stObj.Fill.Color == nil || len(stObj.Fill.Color) == 0 || !strings.EqualFold(stObj.Fill.Color[0], "FEF3C7") {
+			t.Fatalf("expected Warm Gold banner fill #FEF3C7 on PCKA.SDMA!A11, got %+v err=%v", stObj.Fill.Color, err)
+		}
+	}
 }
 
 func TestGenerateWorkbookRawModePreservesInputAndA4(t *testing.T) {
@@ -149,7 +185,8 @@ func TestGenerateWorkbookRawModePreservesInputAndA4(t *testing.T) {
 	rep := data.Reports[0]
 	rep.PejabatPenilai.Nama = "HERDIANSAH, S.H."
 	rep.Pegawai.PangkatGol = "Pengatur  (II/c)"
-	cfg := model.PrintConfig{PaperSize: "a4", Orientation: "portrait", FitMode: "fit_width", WritingStandard: "raw"}
+	rep.Indikator[0].PKBulanChecklist[0] = false
+	cfg := model.PrintConfig{PaperSize: "a4", Orientation: "portrait", FitMode: "fit_width", WritingStandard: "raw", ExcelTheme: "classic_bw"}
 
 	f, err := GenerateWorkbook(rep, cfg)
 	if err != nil {
@@ -167,6 +204,16 @@ func TestGenerateWorkbookRawModePreservesInputAndA4(t *testing.T) {
 	}
 	if layout.Orientation == nil || *layout.Orientation != "portrait" {
 		t.Fatalf("expected portrait orientation")
+	}
+	// Verifikasi checklist tidak aktif menjadi '–' dan tema classic_bw memakai #ECEFF1
+	if h13, _ := f.GetCellValue("PK", "H13"); h13 != "–" {
+		t.Fatalf("expected unchecked PK!H13='–', got %q", h13)
+	}
+	if hdrStyleID, err := f.GetCellStyle("PK", "A10"); err == nil {
+		stObj, err := f.GetStyle(hdrStyleID)
+		if err != nil || len(stObj.Fill.Color) == 0 || !strings.EqualFold(stObj.Fill.Color[0], "ECEFF1") {
+			t.Fatalf("expected Classic B&W header fill #ECEFF1 on PK!A10, got %+v err=%v", stObj.Fill.Color, err)
+		}
 	}
 }
 

@@ -1303,4 +1303,92 @@ code {
   font-size: 13px;
 }
 
+/* Topbar Update Status Pill & Notification Modal */
+.topbar-update-pill {
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: transform 0.12s ease, box-shadow 0.15s ease;
+}
+.topbar-update-pill:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+.topbar-update-pill.checking {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+.topbar-update-pill.latest {
+  background: #dcfce7;
+  border-color: #86efAC;
+  color: #166534;
+}
+.topbar-update-pill.offline {
+  background: #fff7ed;
+  border-color: #fdba74;
+  color: #9a3412;
+}
+.topbar-update-pill.available {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  border-color: #f59e0b;
+  color: #78350f;
+  animation: pkpUpdatePulse 1.8s infinite;
+}
+@keyframes pkpUpdatePulse {
+  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); }
+  70% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+}
+
+.update-modal-dialog {
+  max-width: 560px;
+}
+.update-ver-compare {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 12px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.update-ver-old {
+  color: #64748b;
+  background: #e2e8f0;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.update-ver-new {
+  color: #166534;
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.update-changelog-list {
+  margin: 8px 0 12px;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #1e293b;
+}
+.update-changelog-list li {
+  margin-bottom: 5px;
+}
+
+
 

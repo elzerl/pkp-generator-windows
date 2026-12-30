@@ -88,6 +88,14 @@
     return `${(kota || "Pagar Alam").trim()}, ${d.getUTCDate()} ${MONTHS[bulan]} ${tahun}`;
   }
 
+  function defaultTanggalPK(kota, tahun) {
+    const d = new Date(Date.UTC(tahun, 0, 2)); // 2 Januari (hari kerja pertama setelah Tahun Baru)
+    while (d.getUTCDay() === 0 || d.getUTCDay() === 6) {
+      d.setUTCDate(d.getUTCDate() + 1);
+    }
+    return `${(kota || "Pagar Alam").trim()}, ${d.getUTCDate()} Januari ${tahun}`;
+  }
+
   function populateMonthSelect(sel) {
     sel.innerHTML = "";
     for (let m = 1; m <= 12; m++) {
@@ -151,7 +159,7 @@
     });
     const active = getActiveReport();
     $("sidebar-active-period").textContent = active ? `${MONTHS[active.bulan]} ${active.tahun}` : "—";
-    const ver = state.app_version || "1.2.0";
+    const ver = state.app_version || "1.3.0";
     $("sidebar-version-badge").textContent = `v${ver}`;
     $("upd-current-ver").textContent = `v${ver}`;
     const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_one_page", writing_standard: "kbbi_bkn" };
@@ -318,7 +326,7 @@
                 <th style="width:84px;text-align:center">Target</th>
                 <th style="width:90px;text-align:center">Satuan</th>
                 <th style="width:154px;text-align:center">Realisasi</th>
-                <th style="width:68px;text-align:center">AK</th>
+                <th style="width:76px;text-align:center">AK <span class="info-badge-tip" title="Angka Kredit: khusus PNS Jabatan Fungsional Tertentu (JFT). Untuk Jabatan Pelaksana (mis. Dokumentalis Hukum) dan Struktural, isi 0.">ⓘ</span></th>
                 <th style="width:110px;text-align:center">Capaian (%)</th>
               </tr>
             </thead>
@@ -425,7 +433,7 @@
                 <th>Uraian Kegiatan Tugas Jabatan</th>
                 <th style="width:84px">Target</th>
                 <th style="width:94px">Satuan</th>
-                <th style="width:76px">AK</th>
+                <th style="width:84px">AK <span class="info-badge-tip" title="Angka Kredit: khusus PNS Jabatan Fungsional Tertentu (JFT). Untuk Jabatan Pelaksana (mis. Dokumentalis Hukum) dan Struktural, isi 0.">ⓘ</span></th>
                 <th style="width:78px">Aksi</th>
               </tr>
             </thead>
@@ -919,7 +927,11 @@
         <div class="form-grid-3 mt-2">
           <label class="field"><span>Target</span><input id="wiz-edit-target" type="number" step="any" min="0" value="${k.target}" /></label>
           <label class="field"><span>Satuan</span><input id="wiz-edit-satuan" type="text" value="${esc(k.satuan)}" /></label>
-          <label class="field"><span>AK Realisasi</span><input id="wiz-edit-ak" type="number" step="any" min="0" value="${k.ak_realisasi || 0}" /></label>
+          <label class="field">
+            <span>AK Realisasi</span>
+            <input id="wiz-edit-ak" type="number" step="any" min="0" value="${k.ak_realisasi || 0}" />
+            <small class="hint" style="margin:2px 0 0">Isi 0 untuk Jabatan Pelaksana/Struktural (khusus JFT).</small>
+          </label>
         </div>
         <label class="field mt-2"><span>Uraian Kegiatan</span><input id="wiz-edit-uraian" type="text" value="${esc(k.uraian)}" /></label>
       </details>
@@ -1142,6 +1154,15 @@
       const kota = (draftReport && draftReport.pegawai.kota) || "Pagar Alam";
       $("rep-tanggal-ttd").value = defaultTanggalTTD(kota, t, b);
     });
+
+    if ($("btn-auto-pk-date")) {
+      $("btn-auto-pk-date").addEventListener("click", () => {
+        const t = (draftReport && draftReport.tahun) || Number($("rep-tahun").value) || new Date().getFullYear();
+        const kota = $("prof-kota").value.trim() || (draftReport && draftReport.pegawai.kota) || "Pagar Alam";
+        $("prof-tanggal-pk").value = defaultTanggalPK(kota, t);
+        toast("Diisi tanggal awal tahun PK (" + $("prof-tanggal-pk").value + "). Klik Simpan Profil untuk menyimpan.", "success");
+      });
+    }
 
     $("btn-save-report").addEventListener("click", saveCurrentReport);
     $("btn-save-report-bottom").addEventListener("click", saveCurrentReport);

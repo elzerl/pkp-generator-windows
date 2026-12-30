@@ -1243,4 +1243,64 @@ code {
   .std-diff-row { grid-template-columns: 1fr; }
 }
 
+/* Brand icon image, info tooltips & AK/PK mini guide */
+.brand-mark-img {
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.brand-mark-img img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.info-badge-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1d4ed8;
+  background: #dbeafe;
+  border-radius: 999px;
+  width: 16px;
+  height: 16px;
+  margin-left: 3px;
+  cursor: help;
+  vertical-align: middle;
+}
+
+.guide-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.guide-mini-box {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-left: 4px solid #1d4ed8;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 12.5px;
+  color: #334155;
+  line-height: 1.5;
+}
+.guide-mini-box.pk {
+  border-left-color: #f59e0b;
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+.guide-mini-box strong {
+  color: #0f172a;
+}
+.guide-mini-title {
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
 

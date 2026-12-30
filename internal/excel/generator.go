@@ -785,29 +785,31 @@ func buildPCKASheet(f *excelize.File, st styles, report model.MonthlyReport, pri
 
 	// Catatan kaki tunggal bersih (ejaan baku KBBI: "di atas")
 	footRow := nipRow + 2
+	catatanHeading := "Catatan:"
 	penjelasanHeading := "Penjelasan pengisian terhadap lampiran di atas adalah sebagai berikut:"
 	if !kbbi {
+		catatanHeading = "Catatan :"
 		penjelasanHeading = "Penjelasan pengisian terhadap lampiran diatas adalah sebagai berikut :"
 	}
 	notes := []struct {
 		text string
 		bold bool
 	}{
-		{"Catatan :", true},
-		{"* AK bagi PNS yang memangku jabatan fungsional tertentu.", false},
+		{catatanHeading, true},
+		{"* AK (Angka Kredit) diisi bagi PNS yang memangku jabatan fungsional tertentu; bagi jabatan pelaksana/struktural diisi 0.", false},
 		{"", false},
 		{penjelasanHeading, true},
 		{"1. Pada kolom 1 diisi nomor urut.", false},
 		{"2. Pada kolom 2 diisi kegiatan tugas jabatan terkait pelaksanaan tugas dan fungsi jabatan.", false},
-		{"3. Pada kolom 3 diisi nilai angka kredit bagi yang memangku jabatan fungsional tertentu.", false},
+		{"3. Pada kolom 3 diisi nilai angka kredit target bagi PNS yang memangku jabatan fungsional tertentu.", false},
 		{`4. Pada kolom 4 diisi target capaian kinerja berupa ukuran kuantitas ("jumlah").`, false},
 		{"5. Pada kolom 5 diisi satuan dari hasil capaian kinerja target.", false},
 		{`6. Pada kolom 6 diisi target capaian kinerja berupa ukuran kualitas ("persentase").`, false},
-		{"7. Pada kolom 7 diisi nilai angka kredit realisasi bagi yang memangku jabatan fungsional tertentu.", false},
+		{"7. Pada kolom 7 diisi nilai angka kredit realisasi bagi PNS yang memangku jabatan fungsional tertentu.", false},
 		{"8. Pada kolom 8 diisi realisasi kuantitas hasil capaian kinerja dalam satu bulan.", false},
 		{"9. Pada kolom 9 diisi satuan hasil capaian kinerja realisasi.", false},
-		{"10. Pada kolom 10 diisi perhitungan persentase realisasi terhadap target (otomatis bebas #DIV/0!).", false},
-		{"11. Pada kolom 11 diisi nilai capaian kinerja yang dihitung otomatis per kegiatan dan dirata-ratakan.", false},
+		{"10. Pada kolom 10 diisi persentase kualitas/mutu capaian kinerja berdasarkan perbandingan realisasi terhadap target.", false},
+		{"11. Pada kolom 11 diisi nilai capaian kinerja per kegiatan dan rata-rata capaian kinerja bulanan.", false},
 	}
 	for _, n := range notes {
 		if n.text != "" {
@@ -990,24 +992,26 @@ func buildRekapSheet(f *excelize.File, st styles, report model.MonthlyReport, pc
 	_ = f.SetRowHeight(sh, nipRow, 17)
 
 	footRow := nipRow + 2
+	catatanHeading := "Catatan:"
 	penjelasanHeading := "Penjelasan pengisian terhadap lampiran di atas adalah sebagai berikut:"
 	if !kbbi {
+		catatanHeading = "Catatan :"
 		penjelasanHeading = "Penjelasan pengisian terhadap lampiran diatas adalah sebagai berikut :"
 	}
 	notes := []struct {
 		text string
 		bold bool
 	}{
-		{"Catatan :", true},
-		{"* AK bagi PNS yang memangku jabatan fungsional tertentu.", false},
+		{catatanHeading, true},
+		{"* AK (Angka Kredit) diisi bagi PNS yang memangku jabatan fungsional tertentu; bagi jabatan pelaksana/struktural diisi 0.", false},
 		{"", false},
 		{penjelasanHeading, true},
 		{"1. Pada kolom 1 diisi nomor urut.", false},
 		{"2. Pada kolom 2 diisi nama dan NIP pegawai yang dinilai.", false},
-		{"3. Pada kolom 3 diisi nilai angka kredit bagi yang memangku jabatan fungsional tertentu.", false},
+		{"3. Pada kolom 3 diisi nilai angka kredit bagi PNS yang memangku jabatan fungsional tertentu.", false},
 		{"4. Pada kolom 4 diisi nama jabatan yang diemban.", false},
-		{"5. Pada kolom 5 diisi hasil rekapitulasi capaian kinerja (terhubung otomatis ke sheet PCKA.SDMA).", false},
-		{"6. Pada kolom 6 diisi keterangan predikat capaian kinerja pegawai (terhubung otomatis).", false},
+		{"5. Pada kolom 5 diisi hasil rekapitulasi nilai capaian kinerja bulanan pegawai.", false},
+		{"6. Pada kolom 6 diisi keterangan predikat capaian kinerja pegawai.", false},
 	}
 	for _, n := range notes {
 		if n.text != "" {
@@ -1269,6 +1273,7 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 		{`5. Pada kolom 5 diisi target capaian kinerja berupa ukuran kuantitas ("jumlah").`, false},
 		{"6. Pada kolom 6 diisi satuan dari hasil capaian kinerja.", false},
 		{"7. Pada kolom 7 diisi dengan tanda centang pada akhir waktu penyelesaian capaian kinerja.", false},
+		{"8. Pada kolom 8 diisi pagu anggaran kegiatan dalam rupiah (apabila ada).", false},
 	}
 	for _, n := range notes {
 		_ = f.MergeCell(sh, fmt.Sprintf("A%d", footRow), fmt.Sprintf("T%d", footRow))

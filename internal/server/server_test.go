@@ -23,7 +23,7 @@ func TestServerEndToEndFlow(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 
-	// 1. Health check v1.2.0
+	// 1. Health check v1.3.0
 	resp, err := http.Get(ts.URL + "/api/health")
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("health check failed: %v / %v", resp, err)
@@ -31,8 +31,22 @@ func TestServerEndToEndFlow(t *testing.T) {
 	var health map[string]string
 	_ = json.NewDecoder(resp.Body).Decode(&health)
 	resp.Body.Close()
-	if health["version"] != "1.2.0" {
-		t.Fatalf("expected version 1.2.0, got %q", health["version"])
+	if health["version"] != "1.3.0" {
+		t.Fatalf("expected version 1.3.0, got %q", health["version"])
+	}
+
+	// 1b. Embedded icon & manifest assets return 200 OK with non-empty body
+	for _, asset := range []string{"/favicon.ico", "/favicon.svg", "/icon-256.png", "/manifest.webmanifest"} {
+		ar, err := http.Get(ts.URL + asset)
+		if err != nil || ar.StatusCode != 200 {
+			t.Fatalf("GET %s failed: %v / %v", asset, ar, err)
+		}
+		var abuf bytes.Buffer
+		_, _ = abuf.ReadFrom(ar.Body)
+		ar.Body.Close()
+		if abuf.Len() == 0 {
+			t.Fatalf("GET %s returned empty body", asset)
+		}
 	}
 
 	// 2. State returns Desember 2026 score 97.5 & default print_config folio + kbbi_bkn

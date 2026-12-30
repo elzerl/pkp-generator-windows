@@ -41,7 +41,7 @@ func TestCheckUpdateFromURL(t *testing.T) {
 	defer ts.Close()
 
 	manifest = model.UpdateManifest{
-		Version:     "1.3.0",
+		Version:     "9.9.9",
 		ReleasedAt:  "2027-01-10",
 		DownloadURL: ts.URL + "/PKP-Generator.exe",
 		Changelog:   []string{"Peningkatan kecepatan"},
@@ -50,8 +50,8 @@ func TestCheckUpdateFromURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CheckUpdateFromURL failed: %v", err)
 	}
-	if !res.UpdateAvailable || res.LatestVersion != "1.3.0" {
-		t.Fatalf("expected update available to 1.3.0, got %+v", res)
+	if !res.UpdateAvailable || res.LatestVersion != "9.9.9" {
+		t.Fatalf("expected update available to 9.9.9, got %+v", res)
 	}
 
 	manifest.Version = CurrentVersion

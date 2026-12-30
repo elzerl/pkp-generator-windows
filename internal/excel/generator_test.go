@@ -95,6 +95,25 @@ func TestGenerateWorkbookAlbaitDesember2026FolioKBBIBKN(t *testing.T) {
 		t.Fatalf("missing KBBI/BKN/ANRI checks: sigName=%v sigNIP=%v diAtas=%v", foundSigName, foundSigNIP, foundDiAtas)
 	}
 
+	// Pastikan tidak ada jargon teknis (#DIV/0!, DIV/0, terhubung otomatis) di seluruh sheet & catatan #10 sudah rapi
+	foundNote10 := false
+	for _, sh := range sheets {
+		rows, _ := f.GetRows(sh)
+		for rIdx, r := range rows {
+			for cIdx, c := range r {
+				if strings.Contains(c, "#DIV/0!") || strings.Contains(c, "DIV/0") || strings.Contains(strings.ToLower(c), "terhubung otomatis") {
+					t.Fatalf("unexpected technical jargon in %s R%dC%d: %q", sh, rIdx+1, cIdx+1, c)
+				}
+				if sh == "PCKA.SDMA" && strings.Contains(c, "10. Pada kolom 10 diisi persentase kualitas/mutu capaian kinerja") {
+					foundNote10 = true
+				}
+			}
+		}
+	}
+	if !foundNote10 {
+		t.Fatalf("expected updated PCKA.SDMA footnote #10 not found")
+	}
+
 	// Verifikasi nilai rumus PCKA.SDMA & REKAP
 	checkFloat := func(sheet, cell string, want float64) {
 		valStr, err := f.CalcCellValue(sheet, cell)

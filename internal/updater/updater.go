@@ -18,7 +18,7 @@ import (
 )
 
 // CurrentVersion adalah versi build aplikasi saat ini.
-const CurrentVersion = "1.1.0"
+const CurrentVersion = "1.2.0"
 
 // ManifestURL membentuk URL raw version.json pada repository GitHub.
 func ManifestURL(cfg model.UpdateConfig) string {

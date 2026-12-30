@@ -85,11 +85,20 @@ type PromptConfig struct {
 	APIModel          string `json:"api_model"`
 }
 
-// PrintConfig menyimpan preferensi ukuran kertas dan tata letak cetak Excel secara persisten.
+// PrintConfig menyimpan preferensi ukuran kertas, orientasi, skala cetak, dan standar penulisan secara persisten.
 type PrintConfig struct {
-	PaperSize   string `json:"paper_size"`  // "folio" | "a4"
-	Orientation string `json:"orientation"` // "landscape" | "portrait"
-	FitMode     string `json:"fit_mode"`    // "fit_one_page" | "fit_width"
+	PaperSize       string `json:"paper_size"`       // "folio" | "a4"
+	Orientation     string `json:"orientation"`      // "landscape" | "portrait"
+	FitMode         string `json:"fit_mode"`         // "fit_one_page" | "fit_width"
+	WritingStandard string `json:"writing_standard"` // "kbbi_bkn" | "raw"
+}
+
+// StandardFieldChange mewakili satu contoh perubahan ejaan/format ke standar KBBI (EYD V) & BKN.
+type StandardFieldChange struct {
+	Field  string `json:"field"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+	Rule   string `json:"rule"`
 }
 
 // UpdateConfig menyimpan pengaturan notifikasi pembaruan dan sinkronisasi GitHub.

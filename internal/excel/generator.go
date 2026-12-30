@@ -12,6 +12,7 @@ import (
 
 	"pkp-generator/internal/calc"
 	"pkp-generator/internal/model"
+	"pkp-generator/internal/standards"
 )
 
 const (
@@ -48,7 +49,8 @@ type styles struct {
 	finalScore      int
 	predikat        int
 	sigCenter       int
-	sigNameCenter   int
+	sigNameANRI     int
+	sigNameUnder    int
 	footBold        int
 	footText        int
 	pkMetaLabel     int
@@ -59,10 +61,10 @@ type styles struct {
 	pkCheckMark     int
 }
 
-func boolPtr(b bool) *bool       { return &b }
-func intPtr(i int) *int          { return &i }
+func boolPtr(b bool) *bool        { return &b }
+func intPtr(i int) *int           { return &i }
 func floatPtr(f float64) *float64 { return &f }
-func strPtr(s string) *string    { return &s }
+func strPtr(s string) *string     { return &s }
 
 func normalizePrintConfig(cfg model.PrintConfig) model.PrintConfig {
 	switch strings.ToLower(strings.TrimSpace(cfg.PaperSize)) {
@@ -82,6 +84,12 @@ func normalizePrintConfig(cfg model.PrintConfig) model.PrintConfig {
 		cfg.FitMode = "fit_width"
 	default:
 		cfg.FitMode = "fit_one_page"
+	}
+	switch strings.ToLower(strings.TrimSpace(cfg.WritingStandard)) {
+	case "raw":
+		cfg.WritingStandard = "raw"
+	default:
+		cfg.WritingStandard = "kbbi_bkn"
 	}
 	return cfg
 }
@@ -292,7 +300,13 @@ func buildStyles(f *excelize.File) (styles, error) {
 		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10},
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
-	st.sigNameCenter = must(&excelize.Style{
+	// Standar Peraturan ANRI No. 5/2021: nama pejabat Bold TANPA garis bawah
+	st.sigNameANRI = must(&excelize.Style{
+		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true},
+		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
+	})
+	// Mode input asli (raw) mempertahankan garis bawah klasik
+	st.sigNameUnder = must(&excelize.Style{
 		Font:      &excelize.Font{Family: "Arial Narrow", Size: 10, Bold: true, Underline: "single"},
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
@@ -337,9 +351,38 @@ func buildStyles(f *excelize.File) (styles, error) {
 	return st, err
 }
 
+func useKBBI(printCfg model.PrintConfig) bool {
+	return printCfg.WritingStandard != "raw"
+}
+
+func sigNameStyle(st styles, printCfg model.PrintConfig) int {
+	if useKBBI(printCfg) {
+		return st.sigNameANRI
+	}
+	return st.sigNameUnder
+}
+
+func formatNIPDisplay(nip string, printCfg model.PrintConfig) string {
+	if useKBBI(printCfg) {
+		return standards.FormatNIPBKN(nip, true)
+	}
+	nip = strings.TrimSpace(nip)
+	if nip == "" {
+		return "NIP."
+	}
+	if strings.HasPrefix(strings.ToUpper(nip), "NIP") {
+		return nip
+	}
+	return "NIP. " + nip
+}
+
 // GenerateWorkbook membangun workbook Excel 3 sheet resmi (PK, REKAP, PCKA.SDMA) dengan rumus hidup & print setup persisten.
 func GenerateWorkbook(report model.MonthlyReport, printCfg model.PrintConfig) (*excelize.File, error) {
 	printCfg = normalizePrintConfig(printCfg)
+	if useKBBI(printCfg) {
+		report = standards.NormalizeReport(report)
+	}
+
 	f := excelize.NewFile()
 
 	// Buat 3 sheet berurutan persis seperti template resmi MA RI
@@ -460,6 +503,7 @@ func formatQuantity(v float64) any {
 
 func buildPCKASheet(f *excelize.File, st styles, report model.MonthlyReport, printCfg model.PrintConfig) (finalRow int, predRow int, lastRow int, err error) {
 	sh := sheetPCKA
+	kbbi := useKBBI(printCfg)
 
 	widths := map[string]float64{
 		"A": 5.0, "B": 16.5, "C": 31.0, "D": 5.0, "E": 7.5,
@@ -494,6 +538,10 @@ func buildPCKASheet(f *excelize.File, st styles, report model.MonthlyReport, pri
 	_ = f.SetRowHeight(sh, 4, 8)
 
 	// Identitas pegawai
+	pangkatLabel := "Pangkat/Golongan Ruang"
+	if !kbbi {
+		pangkatLabel = "Pangkat/Gol.Ruang"
+	}
 	idRows := []struct {
 		no    int
 		label string
@@ -501,7 +549,7 @@ func buildPCKASheet(f *excelize.File, st styles, report model.MonthlyReport, pri
 	}{
 		{1, "Nama", report.Pegawai.Nama},
 		{2, "NIP", report.Pegawai.NIP},
-		{3, "Pangkat/Gol.Ruang", report.Pegawai.PangkatGol},
+		{3, pangkatLabel, report.Pegawai.PangkatGol},
 		{4, "Jabatan", report.Pegawai.Jabatan},
 		{5, "Unit Kerja", report.Pegawai.UnitKerja},
 	}
@@ -526,9 +574,16 @@ func buildPCKASheet(f *excelize.File, st styles, report model.MonthlyReport, pri
 	subInfos := make([]subInfo, 0, len(report.Indikator))
 
 	for _, ind := range report.Indikator {
-		// Banner Indikator Kinerja
+		// Banner Indikator Kinerja (Title Case EYD V pada mode kbbi_bkn)
 		_ = f.MergeCell(sh, fmt.Sprintf("A%d", row), fmt.Sprintf("M%d", row))
-		bannerText := "INDIKATOR KINERJA : " + strings.ToUpper(strings.TrimSpace(ind.Nama))
+		indDisplay := strings.TrimSpace(ind.Nama)
+		if !kbbi {
+			indDisplay = strings.ToUpper(indDisplay)
+		}
+		bannerText := "INDIKATOR KINERJA: " + indDisplay
+		if !kbbi {
+			bannerText = "INDIKATOR KINERJA : " + indDisplay
+		}
 		_ = f.SetCellValue(sh, fmt.Sprintf("A%d", row), bannerText)
 		_ = f.SetCellStyle(sh, fmt.Sprintf("A%d", row), fmt.Sprintf("M%d", row), st.indBanner)
 		_ = f.SetRowHeight(sh, row, estimateRowHeight(bannerText, 118, 25))
@@ -558,12 +613,18 @@ func buildPCKASheet(f *excelize.File, st styles, report model.MonthlyReport, pri
 		_ = f.SetCellValue(sh, fmt.Sprintf("J%d", h1), "REALISASI")
 		_ = f.SetCellValue(sh, fmt.Sprintf("M%d", h1), "NILAI CAPAIAN KINERJA")
 
-		_ = f.SetCellValue(sh, fmt.Sprintf("F%d", h2), "KUANT/OUTPUT")
+		kuantLbl := "KUANT./OUTPUT"
+		kualLbl := "KUAL./MUTU"
+		if !kbbi {
+			kuantLbl = "KUANT/OUTPUT"
+			kualLbl = "KUAL/MUTU"
+		}
+		_ = f.SetCellValue(sh, fmt.Sprintf("F%d", h2), kuantLbl)
 		_ = f.SetCellValue(sh, fmt.Sprintf("G%d", h2), "SATUAN")
-		_ = f.SetCellValue(sh, fmt.Sprintf("H%d", h2), "KUAL/MUTU")
-		_ = f.SetCellValue(sh, fmt.Sprintf("J%d", h2), "KUANT/OUTPUT")
+		_ = f.SetCellValue(sh, fmt.Sprintf("H%d", h2), kualLbl)
+		_ = f.SetCellValue(sh, fmt.Sprintf("J%d", h2), kuantLbl)
 		_ = f.SetCellValue(sh, fmt.Sprintf("K%d", h2), "SATUAN")
-		_ = f.SetCellValue(sh, fmt.Sprintf("L%d", h2), "KUAL/MUTU")
+		_ = f.SetCellValue(sh, fmt.Sprintf("L%d", h2), kualLbl)
 
 		_ = f.SetCellStyle(sh, fmt.Sprintf("A%d", h1), fmt.Sprintf("M%d", h2), st.tblHdr)
 
@@ -652,7 +713,7 @@ func buildPCKASheet(f *excelize.File, st styles, report model.MonthlyReport, pri
 	_ = f.MergeCell(sh, fmt.Sprintf("B%d", rh1), fmt.Sprintf("L%d", rh2))
 	_ = f.MergeCell(sh, fmt.Sprintf("M%d", rh1), fmt.Sprintf("M%d", rh2))
 	_ = f.SetCellValue(sh, fmt.Sprintf("A%d", rh1), "NO")
-	_ = f.SetCellValue(sh, fmt.Sprintf("B%d", rh1), "KEGIATAN TUGAS JABATAN")
+	_ = f.SetCellValue(sh, fmt.Sprintf("B%d", rh1), "INDIKATOR KINERJA / KEGIATAN TUGAS JABATAN")
 	divLabel := fmt.Sprintf("NILAI CAPAIAN KINERJA (PENGHITUNGAN DIBAGI %s)", calc.NumberWordUpper(len(subInfos)))
 	_ = f.SetCellValue(sh, fmt.Sprintf("M%d", rh1), divLabel)
 	_ = f.SetCellStyle(sh, fmt.Sprintf("A%d", rh1), fmt.Sprintf("M%d", rh2), st.tblHdrNumBotDbl)
@@ -662,7 +723,11 @@ func buildPCKASheet(f *excelize.File, st styles, report model.MonthlyReport, pri
 	for idx, si := range subInfos {
 		_ = f.MergeCell(sh, fmt.Sprintf("B%d", row), fmt.Sprintf("L%d", row))
 		_ = f.SetCellValue(sh, fmt.Sprintf("A%d", row), idx+1)
-		_ = f.SetCellValue(sh, fmt.Sprintf("B%d", row), strings.ToUpper(strings.TrimSpace(si.nama)))
+		recapText := strings.TrimSpace(si.nama)
+		if !kbbi {
+			recapText = strings.ToUpper(recapText)
+		}
+		_ = f.SetCellValue(sh, fmt.Sprintf("B%d", row), recapText)
 		_ = f.SetCellFormula(sh, fmt.Sprintf("M%d", row), fmt.Sprintf("M%d", si.subRow))
 		_ = f.SetCellStyle(sh, fmt.Sprintf("A%d", row), fmt.Sprintf("A%d", row), st.recapNo)
 		_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", row), fmt.Sprintf("L%d", row), st.recapName)
@@ -690,7 +755,7 @@ func buildPCKASheet(f *excelize.File, st styles, report model.MonthlyReport, pri
 	_ = f.SetCellStyle(sh, fmt.Sprintf("M%d", predRow), fmt.Sprintf("M%d", predRow), st.predikat)
 	_ = f.SetRowHeight(sh, predRow, 24)
 
-	// Blok tanda tangan
+	// Blok tanda tangan (ANRI No. 5/2021: Title Case Bold tanpa garis bawah + NIP 18 digit tanpa titik/spasi)
 	sigRow := predRow + 2
 	_ = f.MergeCell(sh, fmt.Sprintf("J%d", sigRow), fmt.Sprintf("M%d", sigRow))
 	_ = f.SetCellValue(sh, fmt.Sprintf("J%d", sigRow), report.TanggalTTD)
@@ -709,36 +774,40 @@ func buildPCKASheet(f *excelize.File, st styles, report model.MonthlyReport, pri
 	nameRow := sigRow + 4
 	_ = f.MergeCell(sh, fmt.Sprintf("J%d", nameRow), fmt.Sprintf("M%d", nameRow))
 	_ = f.SetCellValue(sh, fmt.Sprintf("J%d", nameRow), report.PejabatPenilai.Nama)
-	_ = f.SetCellStyle(sh, fmt.Sprintf("J%d", nameRow), fmt.Sprintf("M%d", nameRow), st.sigNameCenter)
+	_ = f.SetCellStyle(sh, fmt.Sprintf("J%d", nameRow), fmt.Sprintf("M%d", nameRow), sigNameStyle(st, printCfg))
 	_ = f.SetRowHeight(sh, nameRow, 18)
 
 	nipRow := nameRow + 1
 	_ = f.MergeCell(sh, fmt.Sprintf("J%d", nipRow), fmt.Sprintf("M%d", nipRow))
-	_ = f.SetCellValue(sh, fmt.Sprintf("J%d", nipRow), formatNIPPrefix(report.PejabatPenilai.NIP))
+	_ = f.SetCellValue(sh, fmt.Sprintf("J%d", nipRow), formatNIPDisplay(report.PejabatPenilai.NIP, printCfg))
 	_ = f.SetCellStyle(sh, fmt.Sprintf("J%d", nipRow), fmt.Sprintf("M%d", nipRow), st.sigCenter)
 	_ = f.SetRowHeight(sh, nipRow, 17)
 
-	// Catatan kaki tunggal bersih (merged penuh A:M dengan WrapText)
+	// Catatan kaki tunggal bersih (ejaan baku KBBI: "di atas")
 	footRow := nipRow + 2
+	penjelasanHeading := "Penjelasan pengisian terhadap lampiran di atas adalah sebagai berikut:"
+	if !kbbi {
+		penjelasanHeading = "Penjelasan pengisian terhadap lampiran diatas adalah sebagai berikut :"
+	}
 	notes := []struct {
 		text string
 		bold bool
 	}{
 		{"Catatan :", true},
-		{"* AK Bagi PNS yang memangku jabatan fungsional tertentu", false},
+		{"* AK bagi PNS yang memangku jabatan fungsional tertentu.", false},
 		{"", false},
-		{"Penjelasan pengisian terhadap lampiran diatas adalah sebagai berikut :", true},
-		{"1. Pada kolom 1 diisi nomor urut", false},
-		{"2. Pada kolom 2 diisi sasaran kegiatan terkait pelaksanaan tugas dan fungsi jabatan", false},
-		{"3. Pada kolom 3 diisi dengan nilai angka kredit bagi yang memangku jabatan fungsional tertentu", false},
-		{`4. Pada kolom 4 diisi dengan target capaian kinerja yang menggunakan ukuran kuantitas berupa "jumlah"`, false},
-		{"5. Pada kolom 5 diisi dengan satuan dari hasil capaian kinerja target", false},
-		{`6. Pada kolom 6 diisi dengan target capaian kinerja yang menggunakan ukuran kualitas berupa "persentase"`, false},
-		{"7. Pada kolom 7 diisi dengan nilai angka kredit realisasi bagi yang memangku jabatan fungsional tertentu", false},
-		{"8. Pada kolom 8 diisi dengan realisasi kuantitas hasil capaian kinerja dalam satu bulan", false},
-		{"9. Pada kolom 9 diisi dengan satuan hasil capaian kinerja realisasi", false},
-		{"10. Pada kolom 10 diisi dengan perhitungan persentase realisasi terhadap target (otomatis bebas #DIV/0!)", false},
-		{"11. Pada kolom 11 diisi dengan nilai capaian kinerja yang dihitung otomatis per kegiatan dan dirata-ratakan", false},
+		{penjelasanHeading, true},
+		{"1. Pada kolom 1 diisi nomor urut.", false},
+		{"2. Pada kolom 2 diisi kegiatan tugas jabatan terkait pelaksanaan tugas dan fungsi jabatan.", false},
+		{"3. Pada kolom 3 diisi nilai angka kredit bagi yang memangku jabatan fungsional tertentu.", false},
+		{`4. Pada kolom 4 diisi target capaian kinerja berupa ukuran kuantitas ("jumlah").`, false},
+		{"5. Pada kolom 5 diisi satuan dari hasil capaian kinerja target.", false},
+		{`6. Pada kolom 6 diisi target capaian kinerja berupa ukuran kualitas ("persentase").`, false},
+		{"7. Pada kolom 7 diisi nilai angka kredit realisasi bagi yang memangku jabatan fungsional tertentu.", false},
+		{"8. Pada kolom 8 diisi realisasi kuantitas hasil capaian kinerja dalam satu bulan.", false},
+		{"9. Pada kolom 9 diisi satuan hasil capaian kinerja realisasi.", false},
+		{"10. Pada kolom 10 diisi perhitungan persentase realisasi terhadap target (otomatis bebas #DIV/0!).", false},
+		{"11. Pada kolom 11 diisi nilai capaian kinerja yang dihitung otomatis per kegiatan dan dirata-ratakan.", false},
 	}
 	for _, n := range notes {
 		if n.text != "" {
@@ -761,6 +830,7 @@ func buildPCKASheet(f *excelize.File, st styles, report model.MonthlyReport, pri
 
 func buildRekapSheet(f *excelize.File, st styles, report model.MonthlyReport, pckaFinalRow, pckaPredRow int, printCfg model.PrintConfig) (lastRow int, err error) {
 	sh := sheetRekap
+	kbbi := useKBBI(printCfg)
 
 	widths := map[string]float64{
 		"A": 5.0, "B": 18.0, "C": 24.0, "D": 6.0,
@@ -833,7 +903,7 @@ func buildRekapSheet(f *excelize.File, st styles, report model.MonthlyReport, pc
 	_ = f.MergeCell(sh, "B10", "D10")
 	namaNIP := strings.TrimSpace(report.Pegawai.Nama)
 	if strings.TrimSpace(report.Pegawai.NIP) != "" {
-		namaNIP += "\n" + formatNIPPrefix(report.Pegawai.NIP)
+		namaNIP += "\n" + formatNIPDisplay(report.Pegawai.NIP, printCfg)
 	}
 	var totalAK float64
 	for _, ind := range report.Indikator {
@@ -869,7 +939,7 @@ func buildRekapSheet(f *excelize.File, st styles, report model.MonthlyReport, pc
 			ex := report.RekapExtra[i]
 			exName := strings.TrimSpace(ex.Nama)
 			if strings.TrimSpace(ex.NIP) != "" {
-				exName += "\n" + formatNIPPrefix(ex.NIP)
+				exName += "\n" + formatNIPDisplay(ex.NIP, printCfg)
 			}
 			_ = f.SetCellValue(sh, fmt.Sprintf("B%d", row), exName)
 			_ = f.SetCellValue(sh, fmt.Sprintf("E%d", row), formatQuantity(ex.AK))
@@ -891,7 +961,7 @@ func buildRekapSheet(f *excelize.File, st styles, report model.MonthlyReport, pc
 		row++
 	}
 
-	// Blok tanda tangan sinkron (F:H centered, nama Bold + Underline)
+	// Blok tanda tangan sinkron (ANRI 5/2021)
 	sigRow := row + 2
 	_ = f.MergeCell(sh, fmt.Sprintf("F%d", sigRow), fmt.Sprintf("H%d", sigRow))
 	_ = f.SetCellValue(sh, fmt.Sprintf("F%d", sigRow), report.TanggalTTD)
@@ -910,30 +980,34 @@ func buildRekapSheet(f *excelize.File, st styles, report model.MonthlyReport, pc
 	nameRow := sigRow + 4
 	_ = f.MergeCell(sh, fmt.Sprintf("F%d", nameRow), fmt.Sprintf("H%d", nameRow))
 	_ = f.SetCellValue(sh, fmt.Sprintf("F%d", nameRow), report.PejabatPenilai.Nama)
-	_ = f.SetCellStyle(sh, fmt.Sprintf("F%d", nameRow), fmt.Sprintf("H%d", nameRow), st.sigNameCenter)
+	_ = f.SetCellStyle(sh, fmt.Sprintf("F%d", nameRow), fmt.Sprintf("H%d", nameRow), sigNameStyle(st, printCfg))
 	_ = f.SetRowHeight(sh, nameRow, 18)
 
 	nipRow := nameRow + 1
 	_ = f.MergeCell(sh, fmt.Sprintf("F%d", nipRow), fmt.Sprintf("H%d", nipRow))
-	_ = f.SetCellValue(sh, fmt.Sprintf("F%d", nipRow), formatNIPPrefix(report.PejabatPenilai.NIP))
+	_ = f.SetCellValue(sh, fmt.Sprintf("F%d", nipRow), formatNIPDisplay(report.PejabatPenilai.NIP, printCfg))
 	_ = f.SetCellStyle(sh, fmt.Sprintf("F%d", nipRow), fmt.Sprintf("H%d", nipRow), st.sigCenter)
 	_ = f.SetRowHeight(sh, nipRow, 17)
 
 	footRow := nipRow + 2
+	penjelasanHeading := "Penjelasan pengisian terhadap lampiran di atas adalah sebagai berikut:"
+	if !kbbi {
+		penjelasanHeading = "Penjelasan pengisian terhadap lampiran diatas adalah sebagai berikut :"
+	}
 	notes := []struct {
 		text string
 		bold bool
 	}{
 		{"Catatan :", true},
-		{"* AK Bagi PNS yang memangku jabatan fungsional tertentu", false},
+		{"* AK bagi PNS yang memangku jabatan fungsional tertentu.", false},
 		{"", false},
-		{"Penjelasan pengisian terhadap lampiran diatas adalah sebagai berikut :", true},
-		{"1. Pada kolom 1 diisi nomor urut", false},
-		{"2. Pada kolom 2 diisi nama dan NIP pegawai yang dinilai", false},
-		{"3. Pada kolom 3 diisi dengan nilai angka kredit bagi yang memangku jabatan fungsional tertentu", false},
-		{"4. Pada kolom 4 diisi dengan nama jabatan yang diemban", false},
-		{"5. Pada kolom 5 diisi dengan hasil rekapitulasi capaian kinerja (terhubung otomatis ke sheet PCKA.SDMA)", false},
-		{"6. Pada kolom 6 diisi dengan keterangan predikat capaian kinerja pegawai (terhubung otomatis)", false},
+		{penjelasanHeading, true},
+		{"1. Pada kolom 1 diisi nomor urut.", false},
+		{"2. Pada kolom 2 diisi nama dan NIP pegawai yang dinilai.", false},
+		{"3. Pada kolom 3 diisi nilai angka kredit bagi yang memangku jabatan fungsional tertentu.", false},
+		{"4. Pada kolom 4 diisi nama jabatan yang diemban.", false},
+		{"5. Pada kolom 5 diisi hasil rekapitulasi capaian kinerja (terhubung otomatis ke sheet PCKA.SDMA).", false},
+		{"6. Pada kolom 6 diisi keterangan predikat capaian kinerja pegawai (terhubung otomatis).", false},
 	}
 	for _, n := range notes {
 		if n.text != "" {
@@ -956,6 +1030,7 @@ func buildRekapSheet(f *excelize.File, st styles, report model.MonthlyReport, pc
 
 func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, printCfg model.PrintConfig) (lastRow int, err error) {
 	sh := sheetPK
+	kbbi := useKBBI(printCfg)
 
 	widths := map[string]float64{
 		"A": 5.5, "B": 23.0, "C": 5.5, "D": 42.0,
@@ -970,13 +1045,18 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 		}
 	}
 
-	// Identitas pegawai kiri atas: merge A:B untuk label agar "Pangkat/Gol.Ruang" tidak terpotong
+	pangkatLabel := "Pangkat/Golongan Ruang"
+	if !kbbi {
+		pangkatLabel = "Pangkat/Gol.Ruang"
+	}
+
+	// Identitas pegawai kiri atas: merge A:B untuk label agar "Pangkat/Golongan Ruang" tidak terpotong
 	meta := []struct {
 		lbl, val string
 	}{
 		{"Nama", report.Pegawai.Nama},
 		{"NIP", report.Pegawai.NIP},
-		{"Pangkat/Gol.Ruang", report.Pegawai.PangkatGol},
+		{pangkatLabel, report.Pegawai.PangkatGol},
 		{"Jabatan", report.Pegawai.Jabatan},
 		{"Unit Kerja", report.Pegawai.UnitKerja},
 	}
@@ -1114,7 +1194,6 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 				_ = f.SetCellStyle(sh, fmt.Sprintf("A%d", sasaranStart), fmt.Sprintf("A%d", row), st.cellCenter)
 				_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", sasaranStart), fmt.Sprintf("B%d", row), st.pkSasaran)
 			}
-			// Pastikan tinggi gabungan cukup untuk teks SasaranKegiatan
 			needed := estimateRowHeight(ind.SasaranKegiatan, 22, 42)
 			totalH := 0.0
 			for rr := sasaranStart; rr <= row; rr++ {
@@ -1132,7 +1211,7 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 		row++
 	}
 
-	// Blok tanda tangan ganda (Bold + Underline pada nama pejabat)
+	// Blok tanda tangan ganda (ANRI 5/2021: diakhiri koma, nama Title Case Bold tanpa garis bawah)
 	sigRow := row + 2
 	tanggalPK := strings.TrimSpace(report.TanggalPK)
 	if tanggalPK == "" {
@@ -1145,10 +1224,10 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 
 	sigRow++
 	_ = f.MergeCell(sh, fmt.Sprintf("B%d", sigRow), fmt.Sprintf("D%d", sigRow))
-	_ = f.SetCellValue(sh, fmt.Sprintf("B%d", sigRow), "Atasan Pejabat Penilai")
+	_ = f.SetCellValue(sh, fmt.Sprintf("B%d", sigRow), "Atasan Pejabat Penilai,")
 	_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", sigRow), fmt.Sprintf("D%d", sigRow), st.sigCenter)
 	_ = f.MergeCell(sh, fmt.Sprintf("K%d", sigRow), fmt.Sprintf("T%d", sigRow))
-	_ = f.SetCellValue(sh, fmt.Sprintf("K%d", sigRow), "Pejabat Penilai")
+	_ = f.SetCellValue(sh, fmt.Sprintf("K%d", sigRow), "Pejabat Penilai,")
 	_ = f.SetCellStyle(sh, fmt.Sprintf("K%d", sigRow), fmt.Sprintf("T%d", sigRow), st.sigCenter)
 	_ = f.SetRowHeight(sh, sigRow, 17)
 
@@ -1158,34 +1237,38 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 	nameRow := sigRow + 4
 	_ = f.MergeCell(sh, fmt.Sprintf("B%d", nameRow), fmt.Sprintf("D%d", nameRow))
 	_ = f.SetCellValue(sh, fmt.Sprintf("B%d", nameRow), report.AtasanPenilai.Nama)
-	_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", nameRow), fmt.Sprintf("D%d", nameRow), st.sigNameCenter)
+	_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", nameRow), fmt.Sprintf("D%d", nameRow), sigNameStyle(st, printCfg))
 	_ = f.MergeCell(sh, fmt.Sprintf("K%d", nameRow), fmt.Sprintf("T%d", nameRow))
 	_ = f.SetCellValue(sh, fmt.Sprintf("K%d", nameRow), report.PejabatPenilai.Nama)
-	_ = f.SetCellStyle(sh, fmt.Sprintf("K%d", nameRow), fmt.Sprintf("T%d", nameRow), st.sigNameCenter)
+	_ = f.SetCellStyle(sh, fmt.Sprintf("K%d", nameRow), fmt.Sprintf("T%d", nameRow), sigNameStyle(st, printCfg))
 	_ = f.SetRowHeight(sh, nameRow, 18)
 
 	nipRow := nameRow + 1
 	_ = f.MergeCell(sh, fmt.Sprintf("B%d", nipRow), fmt.Sprintf("D%d", nipRow))
-	_ = f.SetCellValue(sh, fmt.Sprintf("B%d", nipRow), formatNIPPrefix(report.AtasanPenilai.NIP))
+	_ = f.SetCellValue(sh, fmt.Sprintf("B%d", nipRow), formatNIPDisplay(report.AtasanPenilai.NIP, printCfg))
 	_ = f.SetCellStyle(sh, fmt.Sprintf("B%d", nipRow), fmt.Sprintf("D%d", nipRow), st.sigCenter)
 	_ = f.MergeCell(sh, fmt.Sprintf("K%d", nipRow), fmt.Sprintf("T%d", nipRow))
-	_ = f.SetCellValue(sh, fmt.Sprintf("K%d", nipRow), formatNIPPrefix(report.PejabatPenilai.NIP))
+	_ = f.SetCellValue(sh, fmt.Sprintf("K%d", nipRow), formatNIPDisplay(report.PejabatPenilai.NIP, printCfg))
 	_ = f.SetCellStyle(sh, fmt.Sprintf("K%d", nipRow), fmt.Sprintf("T%d", nipRow), st.sigCenter)
 	_ = f.SetRowHeight(sh, nipRow, 17)
 
 	footRow := nipRow + 2
+	penjelasanHeading := "* Penjelasan pengisian terhadap lampiran di atas adalah sebagai berikut:"
+	if !kbbi {
+		penjelasanHeading = "* Penjelasan pengisian terhadap lampiran diatas adalah sebagai berikut :"
+	}
 	notes := []struct {
 		text string
 		bold bool
 	}{
-		{"* Penjelasan pengisian terhadap lampiran diatas adalah sebagai berikut :", true},
-		{"1. Pada kolom 1 diisi nomor urut", false},
-		{"2. Pada kolom 2 diisi sasaran kegiatan terkait pelaksanaan tugas dan fungsi jabatan", false},
-		{"3. Pada kolom 3 diisi dengan variabel untuk mencapai sasaran kegiatan", false},
-		{`4. Pada kolom 4 diisi dengan target capaian kinerja yang menggunakan ukuran kualitas berupa "persentase"`, false},
-		{`5. Pada kolom 5 diisi dengan target capaian kinerja yang menggunakan ukuran kualitas berupa "jumlah"`, false},
-		{"6. Pada kolom 6 diisi dengan satuan dari hasil capaian kinerja", false},
-		{"7. Pada kolom 7 diisi dengan cara checklist pada akhir waktu penyelesaian capaian kinerja", false},
+		{penjelasanHeading, true},
+		{"1. Pada kolom 1 diisi nomor urut.", false},
+		{"2. Pada kolom 2 diisi sasaran kegiatan terkait pelaksanaan tugas dan fungsi jabatan.", false},
+		{"3. Pada kolom 3 diisi variabel untuk mencapai sasaran kegiatan.", false},
+		{`4. Pada kolom 4 diisi target capaian kinerja berupa ukuran kualitas ("persentase").`, false},
+		{`5. Pada kolom 5 diisi target capaian kinerja berupa ukuran kuantitas ("jumlah").`, false},
+		{"6. Pada kolom 6 diisi satuan dari hasil capaian kinerja.", false},
+		{"7. Pada kolom 7 diisi dengan tanda centang pada akhir waktu penyelesaian capaian kinerja.", false},
 	}
 	for _, n := range notes {
 		_ = f.MergeCell(sh, fmt.Sprintf("A%d", footRow), fmt.Sprintf("T%d", footRow))
@@ -1202,15 +1285,4 @@ func buildPKSheet(f *excelize.File, st styles, report model.MonthlyReport, print
 
 	applyPageSetup(f, sh, printCfg)
 	return lastRow, nil
-}
-
-func formatNIPPrefix(nip string) string {
-	nip = strings.TrimSpace(nip)
-	if nip == "" {
-		return "NIP."
-	}
-	if strings.HasPrefix(strings.ToUpper(nip), "NIP") {
-		return nip
-	}
-	return "NIP. " + nip
 }

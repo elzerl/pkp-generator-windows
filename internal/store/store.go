@@ -13,6 +13,7 @@ import (
 
 	"pkp-generator/internal/calc"
 	"pkp-generator/internal/model"
+	"pkp-generator/internal/standards"
 )
 
 const DefaultSystemRules = `Anda adalah asisten administrasi kepegawaian Mahkamah Agung RI yang ahli mengolah laporan Penilaian Kinerja Pegawai (PKP) bulanan untuk Pengadilan Negeri Pagar Alam Kelas II.
@@ -22,8 +23,9 @@ TUGAS ANDA:
 2. Petakan setiap angka ke kode kegiatan (K1, K2, dst.) atau kode indikator (IND-1, IND-2, dst.) yang sesuai.
 3. JANGAN mengarang angka realisasi yang tidak disebutkan oleh pengguna. Kegiatan yang tidak disebutkan tidak perlu dimasukkan ke update_realisasi (atau catat pada catatan_ai agar pengguna tahu).
 4. Jika pengguna meminta menambah/mengubah/menghapus kegiatan tugas jabatan atau indikator, isi bagian tambah_kegiatan / ubah_kegiatan / hapus_kegiatan / tambah_indikator / ubah_indikator / hapus_indikator.
-5. Set "simpan_ke_master": true hanya jika pengguna ingin perubahan kegiatan/target/indikator berlaku permanen untuk bulan-bulan berikutnya.
-6. Keluarkan HANYA satu blok JSON valid di dalam pagar kode ` + "```json ... ```" + ` tanpa teks tambahan di luar JSON.`
+5. Gunakan kaidah penulisan KBBI (EYD V) & BKN/ANRI: ejaan baku (izin, penelaahan, di atas, analisis), nama orang Title Case dengan gelar bertitik (contoh: Herdiansah, S.H.), NIP 18 digit tanpa spasi/titik, dan pangkat format "Pengatur, II/c".
+6. Set "simpan_ke_master": true hanya jika pengguna ingin perubahan kegiatan/target/indikator berlaku permanen untuk bulan-bulan berikutnya.
+7. Keluarkan HANYA satu blok JSON valid di dalam pagar kode ` + "```json ... ```" + ` tanpa teks tambahan di luar JSON.`
 
 // Store mengelola penyimpanan data lokal portabel dalam file JSON.
 type Store struct {
@@ -59,12 +61,13 @@ func testDirWritable(dir string) bool {
 	return true
 }
 
-// DefaultPrintConfig mengembalikan pengaturan kertas default (Folio F4, Landscape, 1 Halaman Penuh).
+// DefaultPrintConfig mengembalikan pengaturan kertas default (Folio F4, Landscape, 1 Halaman Penuh, Standar KBBI/BKN).
 func DefaultPrintConfig() model.PrintConfig {
 	return model.PrintConfig{
-		PaperSize:   "folio",
-		Orientation: "landscape",
-		FitMode:     "fit_one_page",
+		PaperSize:       "folio",
+		Orientation:     "landscape",
+		FitMode:         "fit_one_page",
+		WritingStandard: "kbbi_bkn",
 	}
 }
 
@@ -98,6 +101,12 @@ func NormalizePrintConfig(cfg model.PrintConfig) model.PrintConfig {
 	default:
 		cfg.FitMode = "fit_one_page"
 	}
+	switch strings.ToLower(strings.TrimSpace(cfg.WritingStandard)) {
+	case "raw":
+		cfg.WritingStandard = "raw"
+	default:
+		cfg.WritingStandard = "kbbi_bkn"
+	}
 	return cfg
 }
 
@@ -123,24 +132,24 @@ func NormalizeUpdateConfig(cfg model.UpdateConfig) model.UpdateConfig {
 	return cfg
 }
 
-// DefaultAppData mengembalikan data awal yang sudah disesuaikan dengan file PKP Desember 2026 Albait.
+// DefaultAppData mengembalikan data awal yang sudah disesuaikan dengan file PKP Desember 2026 Albait (standar KBBI/EYD V & BKN).
 func DefaultAppData() model.AppData {
 	profile := model.PegawaiProfile{
 		Nama:             "Albait Asfahani Ismail",
-		NIP:              "19910511 2025 06 1005",
-		PangkatGol:       "Pengatur  (II/c)",
+		NIP:              "199105112025061005",
+		PangkatGol:       "Pengatur, II/c",
 		Jabatan:          "Dokumentalis Hukum",
 		UnitKerja:        "Pengadilan Negeri Pagar Alam Kelas II",
 		UnitKerjaSingkat: "Pengadilan Negeri Pagar Alam",
 		Kota:             "Pagar Alam",
 	}
 	pejabat := model.PejabatInfo{
-		Nama: "HERDIANSAH, S.H.",
+		Nama: "Herdiansah, S.H.",
 		NIP:  "198405252012121010",
 	}
 	atasan := model.PejabatInfo{
-		Nama: "SUKADI, S.H., M.H.",
-		NIP:  "19800525 200704 1 001",
+		Nama: "Sukadi, S.H., M.H.",
+		NIP:  "198005252007041001",
 	}
 	sk := model.SKHeader{
 		Baris1:  "LAMPIRAN KEPUTUSAN SEKRETARIS",
@@ -149,13 +158,13 @@ func DefaultAppData() model.AppData {
 		Tanggal: "19 Agustus 2020",
 	}
 
-	sasaran := "Terciptanya Proses Peradilan yang Transparan dan Akuntabel dan Pelaksanaan Kegiatan Administrasi bagian Kepaniteraan Pidana"
+	sasaran := "Terciptanya Proses Peradilan yang Transparan dan Akuntabel serta Pelaksanaan Kegiatan Administrasi pada Bagian Kepaniteraan Pidana"
 	checklistDefault := [12]bool{false, true, true, true, true, true, true, true, true, true, true, true}
 
 	master := []model.Indikator{
 		{
 			Kode:              "IND-1",
-			Nama:              "Pelaksanaan Pemeriksaan dan Penelaah Kelengkapan Berkas Permohonan Ijin Penyitaan, Penggeledahan dan Perpanjangan Penahanan",
+			Nama:              "Pelaksanaan Pemeriksaan dan Penelaahan Kelengkapan Berkas Permohonan Izin Penyitaan, Penggeledahan, dan Perpanjangan Penahanan",
 			SasaranKegiatan:   sasaran,
 			PKTargetMutu:      100,
 			PKTargetKuantitas: 268,
@@ -191,7 +200,7 @@ func DefaultAppData() model.AppData {
 		},
 		{
 			Kode:              "IND-2",
-			Nama:              "Pelaksanaan Pemeriksaan dan Penelaah Kelengkapan Berkas Perkara Pidana",
+			Nama:              "Pelaksanaan Pemeriksaan dan Penelaahan Kelengkapan Berkas Perkara Pidana",
 			SasaranKegiatan:   sasaran,
 			PKTargetMutu:      100,
 			PKTargetKuantitas: 172,
@@ -201,7 +210,7 @@ func DefaultAppData() model.AppData {
 			Kegiatan: []model.Kegiatan{
 				{
 					Kode:       "K4",
-					Uraian:     "Mempelajari pendaftaran berkas perkara pidana (biasa) dari Penuntut Umum ke aplikasi SIPP dan menulisnya pada Buku Register",
+					Uraian:     "Mempelajari pendaftaran berkas perkara pidana (biasa) dari Penuntut Umum ke aplikasi SIPP dan menulisnya pada buku register",
 					AKTarget:   0,
 					Target:     10,
 					Satuan:     "dokumen",
@@ -209,7 +218,7 @@ func DefaultAppData() model.AppData {
 				},
 				{
 					Kode:       "K5",
-					Uraian:     "Mempelajari pendaftaran berkas perkara Pidana Anak dari Penuntut Umum ke aplikasi SIPP dan menulisnya pada buku register",
+					Uraian:     "Mempelajari pendaftaran berkas perkara pidana anak dari Penuntut Umum ke aplikasi SIPP dan menulisnya pada buku register",
 					AKTarget:   0,
 					Target:     1,
 					Satuan:     "dokumen",
@@ -672,6 +681,51 @@ func (s *Store) SyncMasterAndProfileToReports(scope string, includeMasterKegiata
 		s.data.Reports[i].UpdatedAt = now
 		count++
 	}
+	s.data.UpdateConfig.LastSyncedAt = now
+	if err := s.saveLocked(); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+// NormalizeAllToStandards merapikan profil, pejabat penilai, atasan, master, dan seluruh laporan
+// ke kaidah baku KBBI (EYD V) & BKN/ANRI lalu menyimpannya secara persisten ke pkp_data.json.
+func (s *Store) NormalizeAllToStandards() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now().Format(time.RFC3339)
+
+	s.data.Profile.Nama = standards.FormatPersonNameEYD(s.data.Profile.Nama)
+	s.data.Profile.NIP = standards.FormatNIPBKN(s.data.Profile.NIP, false)
+	s.data.Profile.PangkatGol = standards.FormatPangkatBKN(s.data.Profile.PangkatGol)
+	s.data.Profile.Jabatan = standards.FormatTitleEYD(s.data.Profile.Jabatan)
+	s.data.Profile.UnitKerja = standards.FormatTitleEYD(s.data.Profile.UnitKerja)
+	s.data.Profile.UnitKerjaSingkat = standards.FormatTitleEYD(s.data.Profile.UnitKerjaSingkat)
+	s.data.Profile.Kota = standards.FormatTitleEYD(s.data.Profile.Kota)
+
+	s.data.PejabatPenilai.Nama = standards.FormatPersonNameEYD(s.data.PejabatPenilai.Nama)
+	s.data.PejabatPenilai.NIP = standards.FormatNIPBKN(s.data.PejabatPenilai.NIP, false)
+	s.data.AtasanPenilai.Nama = standards.FormatPersonNameEYD(s.data.AtasanPenilai.Nama)
+	s.data.AtasanPenilai.NIP = standards.FormatNIPBKN(s.data.AtasanPenilai.NIP, false)
+
+	for i := range s.data.MasterIndikator {
+		ind := &s.data.MasterIndikator[i]
+		ind.Nama = standards.FormatTitleEYD(ind.Nama)
+		ind.SasaranKegiatan = standards.FormatTitleEYD(ind.SasaranKegiatan)
+		ind.PKSatuan = standards.FormatUnitLabel(ind.PKSatuan, true)
+		for j := range ind.Kegiatan {
+			ind.Kegiatan[j].Uraian = standards.FormatSentenceKBBI(ind.Kegiatan[j].Uraian)
+			ind.Kegiatan[j].Satuan = standards.FormatUnitLabel(ind.Kegiatan[j].Satuan, false)
+		}
+	}
+
+	count := 0
+	for i := range s.data.Reports {
+		s.data.Reports[i] = standards.NormalizeReport(s.data.Reports[i])
+		s.data.Reports[i].UpdatedAt = now
+		count++
+	}
+	s.data.PrintConfig.WritingStandard = "kbbi_bkn"
 	s.data.UpdateConfig.LastSyncedAt = now
 	if err := s.saveLocked(); err != nil {
 		return 0, err

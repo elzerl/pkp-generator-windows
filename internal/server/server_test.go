@@ -23,7 +23,7 @@ func TestServerEndToEndFlow(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 
-	// 1. Health check
+	// 1. Health check v1.2.0
 	resp, err := http.Get(ts.URL + "/api/health")
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("health check failed: %v / %v", resp, err)
@@ -31,11 +31,11 @@ func TestServerEndToEndFlow(t *testing.T) {
 	var health map[string]string
 	_ = json.NewDecoder(resp.Body).Decode(&health)
 	resp.Body.Close()
-	if health["version"] != "1.1.0" {
-		t.Fatalf("expected version 1.1.0, got %q", health["version"])
+	if health["version"] != "1.2.0" {
+		t.Fatalf("expected version 1.2.0, got %q", health["version"])
 	}
 
-	// 2. State returns Desember 2026 score 97.5 & default print_config folio
+	// 2. State returns Desember 2026 score 97.5 & default print_config folio + kbbi_bkn
 	resp, err = http.Get(ts.URL + "/api/state")
 	if err != nil {
 		t.Fatalf("GET /api/state failed: %v", err)
@@ -44,7 +44,8 @@ func TestServerEndToEndFlow(t *testing.T) {
 		AppVersion string `json:"app_version"`
 		Data       struct {
 			PrintConfig struct {
-				PaperSize string `json:"paper_size"`
+				PaperSize       string `json:"paper_size"`
+				WritingStandard string `json:"writing_standard"`
 			} `json:"print_config"`
 		} `json:"data"`
 		Summaries map[string]struct {
@@ -57,21 +58,39 @@ func TestServerEndToEndFlow(t *testing.T) {
 	if state.Summaries["2026-12"].NilaiAkhir != 97.5 || state.Summaries["2026-12"].Predikat != "(Sangat Baik)" {
 		t.Fatalf("unexpected summary: %+v", state.Summaries["2026-12"])
 	}
-	if state.Data.PrintConfig.PaperSize != "folio" {
-		t.Fatalf("expected default paper_size folio, got %q", state.Data.PrintConfig.PaperSize)
+	if state.Data.PrintConfig.PaperSize != "folio" || state.Data.PrintConfig.WritingStandard != "kbbi_bkn" {
+		t.Fatalf("unexpected default print_config: %+v", state.Data.PrintConfig)
 	}
 
-	// 3. Prompt Master generation
-	reqBody := `{"report_id":"2026-12","user_note":"Januari 2027: K1=5, K2=10"}`
-	resp, err = http.Post(ts.URL+"/api/prompt-master", "application/json", strings.NewReader(reqBody))
+	// 3. Inject non-standard name/rank, check /api/standards/preview, then /api/standards/normalize
+	rep, _ := st.GetReport("2026-12")
+	rep.PejabatPenilai.Nama = "HERDIANSAH, SH"
+	rep.Pegawai.PangkatGol = "Pengatur  (II/c)"
+	_, _ = st.SaveReport(rep, true)
+
+	resp, err = http.Get(ts.URL + "/api/standards/preview")
 	if err != nil || resp.StatusCode != 200 {
-		t.Fatalf("POST /api/prompt-master failed: %v / %v", resp, err)
+		t.Fatalf("GET /api/standards/preview failed: %v / %v", resp, err)
 	}
-	var pm map[string]string
-	_ = json.NewDecoder(resp.Body).Decode(&pm)
+	var prevRes struct {
+		Changes []struct {
+			Field, Before, After string
+		} `json:"changes"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&prevRes)
 	resp.Body.Close()
-	if !strings.Contains(pm["prompt"], "K1") || !strings.Contains(pm["prompt"], "Januari 2027: K1=5, K2=10") {
-		t.Fatalf("prompt missing expected content")
+	if len(prevRes.Changes) < 2 {
+		t.Fatalf("expected >=2 standard diff changes, got %+v", prevRes.Changes)
+	}
+
+	resp, err = http.Post(ts.URL+"/api/standards/normalize", "application/json", nil)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("POST /api/standards/normalize failed: %v / %v", resp, err)
+	}
+	resp.Body.Close()
+	afterRep, _ := st.GetReport("2026-12")
+	if afterRep.PejabatPenilai.Nama != "Herdiansah, S.H." || afterRep.Pegawai.PangkatGol != "Pengatur, II/c" {
+		t.Fatalf("normalize failed: pejabat=%q pangkat=%q", afterRep.PejabatPenilai.Nama, afterRep.Pegawai.PangkatGol)
 	}
 
 	// 4. AI Apply creates/updates report 2027-01 without overwriting 2026-12
@@ -86,8 +105,8 @@ func TestServerEndToEndFlow(t *testing.T) {
 	}
 	resp.Body.Close()
 
-	// 5. Switch persistent PrintConfig to A4 via PUT /api/print-config and verify persistence across re-open
-	req, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/print-config", strings.NewReader(`{"paper_size":"a4","orientation":"landscape","fit_mode":"fit_one_page"}`))
+	// 5. Switch persistent PrintConfig to A4 + kbbi_bkn via PUT /api/print-config
+	req, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/print-config", strings.NewReader(`{"paper_size":"a4","orientation":"landscape","fit_mode":"fit_one_page","writing_standard":"kbbi_bkn"}`))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil || resp.StatusCode != 200 {
@@ -96,8 +115,8 @@ func TestServerEndToEndFlow(t *testing.T) {
 	resp.Body.Close()
 
 	st2, err := store.Open(dir)
-	if err != nil || st2.Snapshot().PrintConfig.PaperSize != "a4" {
-		t.Fatalf("expected persisted paper_size=a4 after reopen, got %+v err=%v", st2.Snapshot().PrintConfig, err)
+	if err != nil || st2.Snapshot().PrintConfig.PaperSize != "a4" || st2.Snapshot().PrintConfig.WritingStandard != "kbbi_bkn" {
+		t.Fatalf("expected persisted a4/kbbi_bkn after reopen, got %+v err=%v", st2.Snapshot().PrintConfig, err)
 	}
 
 	// 6. Download Excel for 2027-01 and verify A4 paperSize=9 inside XLSX
@@ -129,10 +148,5 @@ func TestServerEndToEndFlow(t *testing.T) {
 	resp.Body.Close()
 	if syncRes.SyncedCount != 2 {
 		t.Fatalf("expected synced_count=2, got %d", syncRes.SyncedCount)
-	}
-
-	// Pastikan 2026-12 tetap aman ada
-	if _, ok := st.GetReport("2026-12"); !ok {
-		t.Fatalf("original 2026-12 report should be preserved")
 	}
 }

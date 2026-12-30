@@ -1,13 +1,14 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "released_at": "2026-12-30",
   "download_url": "https://github.com/elzerl/pkp-generator-windows/raw/main/release/PKP-Generator.exe",
-  "sha256": "8c9bf24f00e8ab9cb6ceb0a3cda9598538b4d3e50d841656c0b36d995bce9e3a",
+  "sha256": "fb314a6e800f54bea2d58c5b1b446309b63d0b9d93c9a4abdbfb4bdb31dfe577",
   "changelog": [
-    "Notifikasi update otomatis dari GitHub (cek versi saat dibuka + tombol Cek Update & badge notifikasi).",
-    "Sinkronisasi & update 1-klik ke Windows .exe terbaru dengan verifikasi SHA-256 & header PE (data pkp_data.json tetap aman).",
-    "Pengaturan ukuran kertas persisten: Folio / F4 (215×330 mm) atau A4 (210×297 mm), Orientasi (Landscape/Portrait), dan Skala Cetak (1 Halaman Penuh / Lebar 1 Halaman).",
-    "Template Excel 3 sheet (PCKA.SDMA, REKAP, PK) dirapikan: font Arial Narrow konsisten, indentasi rapi, border ganda tepat di bawah baris nomor kolom, tanggal bulan format Indonesia, catatan kaki ter-merge penuh, tanda tangan tebal bergaris bawah, dan perbaikan label PK!A3:B3.",
-    "Tombol Sinkronkan Profil & Template Master ke bulan aktif atau seluruh laporan."
+    "Standar penulisan resmi KBBI (EYD V), Perka BKN No. 43/2007, & Peraturan ANRI No. 5/2021 aktif otomatis pada output Excel (dengan opsi Input Asli manual).",
+    "Nama pejabat Title Case & gelar baku bertitik (Herdiansah, S.H., Sukadi, S.H., M.H.), tanda tangan tebal TANPA garis bawah, NIP 18 digit tanpa titik/spasi (NIP 198405252012121010), pangkat baku (Pengatur, II/c), judul Title Case EYD V, dan koreksi ejaan KBBI (izin, penelaahan, di atas, analisis).",
+    "Notifikasi pertanyaan pengisian realisasi otomatis bila masih ada kegiatan bernilai 0 atau saat membuat bulan baru.",
+    "Panduan Easy Input interaktif (Question Wizard tanya-jawab langkah demi langkah) dengan stepper [-]/[+], slider realisasi, chip cepat (0, Sesuai Target, Bulan Lalu, +25%), dampak nilai live, pintasan keyboard Enter/Esc, dan ringkasan klik-untuk-edit.",
+    "UI Laporan Bulanan lebih interaktif: bar progres kelengkapan pengisian, stepper [-]/[+] & chip =Target langsung di tabel, dan progres bar mini pada setiap skor kegiatan.",
+    "Panel cek & rapikan ejaan KBBI/BKN/ANRI langsung di tab Profil & PK Tahunan."
   ]
 }

@@ -126,6 +126,7 @@
     $("page-subtitle").textContent = titles[tab][1];
 
     if (tab === "ai") refreshPromptMaster();
+    if (tab === "profil") refreshStandardsPreview();
   }
 
   function renderAll() {
@@ -150,16 +151,54 @@
     });
     const active = getActiveReport();
     $("sidebar-active-period").textContent = active ? `${MONTHS[active.bulan]} ${active.tahun}` : "—";
-    const ver = state.app_version || "1.1.0";
+    const ver = state.app_version || "1.2.0";
     $("sidebar-version-badge").textContent = `v${ver}`;
     $("upd-current-ver").textContent = `v${ver}`;
-    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_one_page" };
+    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_one_page", writing_standard: "kbbi_bkn" };
     const paperLbl = pc.paper_size === "a4" ? "A4" : "Folio (F4)";
     const orientLbl = pc.orientation === "portrait" ? "Portrait" : "Landscape";
     const fitLbl = pc.fit_mode === "fit_width" ? "Lebar 1 Halaman" : "1 Halaman Penuh";
+    const stdLbl = pc.writing_standard === "raw" ? "Input Asli" : "KBBI/EYD V & BKN";
     $("sidebar-paper-pill").textContent = paperLbl;
     const sumEl = $("cfg-print-summary");
-    if (sumEl) sumEl.textContent = `Format kertas aktif: ${paperLbl} • ${orientLbl} • ${fitLbl}`;
+    if (sumEl) sumEl.textContent = `Format aktif: ${paperLbl} • ${orientLbl} • ${fitLbl} • ${stdLbl}`;
+  }
+
+  let qaBannerDismissedFor = "";
+  function renderCompletionAndNotifBanner() {
+    if (!draftReport) return;
+    let total = 0;
+    let filled = 0;
+    (draftReport.indikator || []).forEach((ind) => {
+      (ind.kegiatan || []).forEach((k) => {
+        total++;
+        if ((Number(k.realisasi) || 0) > 0) filled++;
+      });
+    });
+    const missing = total - filled;
+    const pct = total > 0 ? Math.round((filled / total) * 100) : 0;
+    const lbl = $("completion-label");
+    if (lbl) lbl.textContent = `Kelengkapan Realisasi: ${filled}/${total} kegiatan terisi (${pct}%)`;
+    const fill = $("completion-fill");
+    if (fill) fill.style.width = `${pct}%`;
+
+    const banner = $("realisasi-notif-banner");
+    if (!banner) return;
+    if (missing > 0 && qaBannerDismissedFor !== draftReport.id) {
+      $("qa-notif-title").textContent = `Pertanyaan Pengisian Realisasi — ${MONTHS[draftReport.bulan]} ${draftReport.tahun}`;
+      $("qa-notif-sub").textContent = `Ada ${missing} dari ${total} kegiatan yang masih 0. Jawab satu per satu lewat panduan tanya-jawab interaktif agar lebih cepat!`;
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+  }
+
+  function scoreBarColor(score) {
+    if (score <= 50) return "#dc2626";
+    if (score <= 60) return "#ea580c";
+    if (score <= 75) return "#ca8a04";
+    if (score <= 90.99) return "#2563eb";
+    return "#059669";
   }
 
   function renderKPIs() {
@@ -183,6 +222,26 @@
       `;
     });
     $("kpi-grid").innerHTML = html;
+    renderCompletionAndNotifBanner();
+  }
+
+  function syncRowLive(ii, ik) {
+    const live = calcLive(draftReport);
+    const kr = live.indResults[ii].kegs[ik];
+    const pInfo = predikatInfo(kr.score);
+    const pill = $(`row-score-${ii}-${ik}`);
+    if (pill) {
+      pill.textContent = kr.score.toFixed(2);
+      pill.className = "score-pill " + pInfo.cls;
+    }
+    const bar = $(`row-prog-${ii}-${ik}`);
+    if (bar) {
+      bar.style.width = `${Math.min(Math.max(kr.score, 0), 100)}%`;
+      bar.style.background = scoreBarColor(kr.score);
+    }
+    const subEl = $(`ind-sub-${ii}`);
+    if (subEl) subEl.textContent = `Subtotal: ${live.indResults[ii].subtotal.toFixed(2)}`;
+    renderKPIs();
   }
 
   function renderReportTab() {
@@ -190,10 +249,11 @@
     $("rep-bulan").value = draftReport.bulan;
     $("rep-tahun").value = draftReport.tahun;
     $("rep-tanggal-ttd").value = draftReport.tanggal_ttd || "";
-    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_one_page" };
+    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_one_page", writing_standard: "kbbi_bkn" };
     $("print-paper").value = pc.paper_size || "folio";
     $("print-orient").value = pc.orientation || "landscape";
     $("print-fit").value = pc.fit_mode || "fit_one_page";
+    if ($("print-standard")) $("print-standard").value = pc.writing_standard || "kbbi_bkn";
     renderKPIs();
 
     const calc = calcLive(draftReport);
@@ -209,6 +269,7 @@
       (ind.kegiatan || []).forEach((k, ik) => {
         const kr = calc.indResults[ii]?.kegs[ik] || { score: 0, zero: false };
         const pInfo = predikatInfo(kr.score);
+        const barW = Math.min(Math.max(kr.score, 0), 100);
         rowsHtml += `
           <tr>
             <td><span class="code-badge">${esc(k.kode)}</span></td>
@@ -216,19 +277,27 @@
               <input class="text-input-sm" type="text" value="${esc(k.uraian)}" data-role="uraian" data-ii="${ii}" data-ik="${ik}" />
             </td>
             <td style="text-align:center">
-              <input class="num-input" type="number" step="any" min="0" value="${k.target}" data-role="target" data-ii="${ii}" data-ik="${ik}" />
+              <input class="num-input" style="width:74px" type="number" step="any" min="0" value="${k.target}" data-role="target" data-ii="${ii}" data-ik="${ik}" />
             </td>
             <td style="text-align:center">
-              <input class="text-input-sm" style="width:86px;text-align:center" type="text" value="${esc(k.satuan)}" data-role="satuan" data-ii="${ii}" data-ik="${ik}" />
+              <input class="text-input-sm" style="width:82px;text-align:center" type="text" value="${esc(k.satuan)}" data-role="satuan" data-ii="${ii}" data-ik="${ik}" />
             </td>
             <td style="text-align:center">
-              <input class="num-input" type="number" step="any" min="0" value="${k.realisasi}" data-role="realisasi" data-ii="${ii}" data-ik="${ik}" />
+              <div class="stepper-inline">
+                <button class="step-btn" type="button" data-step="-1" data-ii="${ii}" data-ik="${ik}">−</button>
+                <input class="num-input" style="width:68px" type="number" step="any" min="0" id="inp-real-${ii}-${ik}" value="${k.realisasi}" data-role="realisasi" data-ii="${ii}" data-ik="${ik}" />
+                <button class="step-btn" type="button" data-step="1" data-ii="${ii}" data-ik="${ik}">+</button>
+              </div>
+              <div>
+                <button class="mini-target-btn" type="button" data-eqtarget="${ii}:${ik}">=Target (${k.target})</button>
+              </div>
             </td>
             <td style="text-align:center">
-              <input class="num-input" style="width:64px" type="number" step="any" min="0" value="${k.ak_realisasi || 0}" data-role="ak_realisasi" data-ii="${ii}" data-ik="${ik}" />
+              <input class="num-input" style="width:58px" type="number" step="any" min="0" value="${k.ak_realisasi || 0}" data-role="ak_realisasi" data-ii="${ii}" data-ik="${ik}" />
             </td>
             <td style="text-align:center">
               <span class="score-pill ${pInfo.cls}" id="row-score-${ii}-${ik}">${kr.score.toFixed(2)}</span>
+              <div class="row-prog-track"><div class="row-prog-fill" id="row-prog-${ii}-${ik}" style="width:${barW}%;background:${scoreBarColor(kr.score)}"></div></div>
               ${kr.zero ? `<div style="font-size:10px;color:#b45309">IFERROR→0</div>` : ""}
             </td>
           </tr>
@@ -237,19 +306,19 @@
 
       card.innerHTML = `
         <div class="ind-header-bar">
-          <div class="ind-title">[${esc(ind.kode)}] ${esc(ind.nama.toUpperCase())}</div>
+          <div class="ind-title">[${esc(ind.kode)}] ${esc(ind.nama)}</div>
           <div class="ind-subtotal" id="ind-sub-${ii}">Subtotal: ${sub.toFixed(2)}</div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
-                <th style="width:68px">Kode</th>
+                <th style="width:64px">Kode</th>
                 <th>Kegiatan Tugas Jabatan</th>
-                <th style="width:94px;text-align:center">Target</th>
-                <th style="width:96px;text-align:center">Satuan</th>
-                <th style="width:98px;text-align:center">Realisasi</th>
-                <th style="width:74px;text-align:center">AK</th>
+                <th style="width:84px;text-align:center">Target</th>
+                <th style="width:90px;text-align:center">Satuan</th>
+                <th style="width:154px;text-align:center">Realisasi</th>
+                <th style="width:68px;text-align:center">AK</th>
                 <th style="width:110px;text-align:center">Capaian (%)</th>
               </tr>
             </thead>
@@ -271,17 +340,31 @@
         } else {
           keg[role] = parseFloat(inp.value) || 0;
         }
-        const live = calcLive(draftReport);
-        const kr = live.indResults[ii].kegs[ik];
-        const pInfo = predikatInfo(kr.score);
-        const pill = $(`row-score-${ii}-${ik}`);
-        if (pill) {
-          pill.textContent = kr.score.toFixed(2);
-          pill.className = "score-pill " + pInfo.cls;
-        }
-        const subEl = $(`ind-sub-${ii}`);
-        if (subEl) subEl.textContent = `Subtotal: ${live.indResults[ii].subtotal.toFixed(2)}`;
-        renderKPIs();
+        syncRowLive(ii, ik);
+      });
+    });
+
+    container.querySelectorAll("button[data-step]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const ii = Number(btn.dataset.ii);
+        const ik = Number(btn.dataset.ik);
+        const delta = Number(btn.dataset.step);
+        const keg = draftReport.indikator[ii].kegiatan[ik];
+        keg.realisasi = Math.max(0, (Number(keg.realisasi) || 0) + delta);
+        const inp = $(`inp-real-${ii}-${ik}`);
+        if (inp) inp.value = keg.realisasi;
+        syncRowLive(ii, ik);
+      });
+    });
+
+    container.querySelectorAll("button[data-eqtarget]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [ii, ik] = btn.dataset.eqtarget.split(":").map(Number);
+        const keg = draftReport.indikator[ii].kegiatan[ik];
+        keg.realisasi = Number(keg.target) || 0;
+        const inp = $(`inp-real-${ii}-${ik}`);
+        if (inp) inp.value = keg.realisasi;
+        syncRowLive(ii, ik);
       });
     });
   }
@@ -593,15 +676,312 @@
       paper_size: $("print-paper").value,
       orientation: $("print-orient").value,
       fit_mode: $("print-fit").value,
+      writing_standard: $("print-standard") ? $("print-standard").value : "kbbi_bkn",
     };
     try {
       const res = await api("/api/print-config", { method: "PUT", body: JSON.stringify(body) });
       applyState(res);
       const lbl = body.paper_size === "a4" ? "A4" : "Folio / F4";
-      toast(`Format kertas ${lbl} disimpan secara persisten.`, "success");
+      const sLbl = body.writing_standard === "raw" ? "Input Asli" : "KBBI (EYD V) & BKN";
+      toast(`Disimpan: ${lbl} • ${sLbl}`, "success");
     } catch (e) {
-      toast("Gagal menyimpan format kertas: " + e.message, "error");
+      toast("Gagal menyimpan pengaturan cetak: " + e.message, "error");
     }
+  }
+
+  async function refreshStandardsPreview() {
+    const box = $("std-preview-container");
+    if (!box || !draftReport) return;
+    try {
+      const res = await api(`/api/standards/preview?report_id=${encodeURIComponent(draftReport.id)}`);
+      const changes = res.changes || [];
+      if (!changes.length) {
+        box.innerHTML = `<div class="alert-box info">✅ Seluruh data laporan aktif sudah sesuai kaidah <strong>KBBI (EYD V), Perka BKN 43/2007, &amp; ANRI 5/2021</strong>.</div>`;
+        return;
+      }
+      box.innerHTML = `<div class="hint" style="margin-bottom:6px">Ditemukan <strong>${changes.length}</strong> penyesuaian otomatis saat ekspor Excel (mode KBBI/BKN):</div>` +
+        changes.map((c) => `
+          <div class="std-diff-row">
+            <strong>${esc(c.field)}</strong>
+            <span style="color:#991b1b;text-decoration:line-through">${esc(c.before)}</span>
+            <span style="text-align:center">→</span>
+            <span style="color:#166534;font-weight:600">${esc(c.after)} <span class="hint">(${esc(c.rule)})</span></span>
+          </div>
+        `).join("");
+    } catch (e) {
+      box.innerHTML = `<div class="alert-box warning">Gagal memeriksa ejaan: ${esc(e.message)}</div>`;
+    }
+  }
+
+  async function applyStandardsNormalize() {
+    if (!confirm("Rapikan seluruh Profil, Pejabat Penilai, Master, dan semua laporan tersimpan ke standar KBBI (EYD V), BKN & ANRI?")) return;
+    try {
+      const res = await api("/api/standards/normalize", { method: "POST" });
+      applyState(res);
+      toast(`Berhasil merapikan ${res.normalized_count || 0} laporan ke standar KBBI & BKN!`, "success");
+      refreshStandardsPreview();
+    } catch (e) {
+      toast("Gagal merapikan data: " + e.message, "error");
+    }
+  }
+
+  function fillAllToTarget() {
+    if (!draftReport) return;
+    (draftReport.indikator || []).forEach((ind) => {
+      (ind.kegiatan || []).forEach((k) => {
+        k.realisasi = Number(k.target) || 0;
+      });
+    });
+    renderReportTab();
+    toast("Semua kegiatan diisi sesuai Target. Jangan lupa klik Simpan Perubahan!", "success");
+  }
+
+  // ===== Interactive Step-by-Step Realization Question Wizard =====
+  let wizItems = [];
+  let wizStep = 0; // 0..wizItems.length-1 = pertanyaan kegiatan, wizItems.length = ringkasan
+
+  function getPrevMonthMap(rep) {
+    const out = {};
+    if (!state || !state.data || !state.data.reports) return out;
+    const prev = state.data.reports.find((r) => r.id !== rep.id && (r.tahun < rep.tahun || (r.tahun === rep.tahun && r.bulan < rep.bulan)));
+    if (!prev) return out;
+    (prev.indikator || []).forEach((ind) => {
+      (ind.kegiatan || []).forEach((k) => {
+        out[String(k.kode || "").toUpperCase()] = { val: k.realisasi, period: `${MONTHS[prev.bulan]} ${prev.tahun}` };
+      });
+    });
+    return out;
+  }
+
+  function buildWizardItems() {
+    wizItems = [];
+    if (!draftReport) return;
+    const prevMap = getPrevMonthMap(draftReport);
+    (draftReport.indikator || []).forEach((ind, ii) => {
+      (ind.kegiatan || []).forEach((k, ik) => {
+        const prev = prevMap[String(k.kode || "").toUpperCase()] || null;
+        wizItems.push({ ii, ik, indKode: ind.kode, indNama: ind.nama, prev });
+      });
+    });
+  }
+
+  function openWizard(startAtZero = false) {
+    if (!draftReport) return;
+    buildWizardItems();
+    if (!wizItems.length) {
+      toast("Belum ada kegiatan pada laporan ini.", "error");
+      return;
+    }
+    wizStep = 0;
+    if (startAtZero) {
+      const idx = wizItems.findIndex((it) => (Number(draftReport.indikator[it.ii].kegiatan[it.ik].realisasi) || 0) === 0);
+      if (idx >= 0) wizStep = idx;
+    }
+    $("modal-wizard").classList.remove("hidden");
+    renderWizardStep();
+  }
+
+  function closeWizard() {
+    $("modal-wizard").classList.add("hidden");
+    renderReportTab();
+  }
+
+  function renderWizardStep() {
+    const totalQ = wizItems.length;
+    const isSummary = wizStep >= totalQ;
+    const pct = Math.round(((wizStep + 1) / (totalQ + 1)) * 100);
+    $("wiz-progress-fill").style.width = `${pct}%`;
+
+    // Pills navigation
+    const nav = $("wiz-steps-nav");
+    let pills = wizItems.map((it, idx) => {
+      const k = draftReport.indikator[it.ii].kegiatan[it.ik];
+      const answered = (Number(k.realisasi) || 0) > 0;
+      const cls = `wiz-pill ${idx === wizStep ? "active" : ""} ${answered ? "answered" : ""}`;
+      return `<button type="button" class="${cls}" data-wizjump="${idx}">${answered ? "✓ " : ""}${esc(k.kode)}</button>`;
+    }).join("");
+    pills += `<button type="button" class="wiz-pill ${isSummary ? "active" : ""}" data-wizjump="${totalQ}">Ringkasan</button>`;
+    nav.innerHTML = pills;
+    nav.querySelectorAll("button[data-wizjump]").forEach((b) => {
+      b.addEventListener("click", () => { wizStep = Number(b.dataset.wizjump); renderWizardStep(); });
+    });
+
+    const body = $("wiz-body");
+    const btnPrev = $("wiz-btn-prev");
+    const btnNext = $("wiz-btn-next");
+    btnPrev.disabled = wizStep === 0;
+
+    if (isSummary) {
+      $("wiz-title").textContent = `✅ Ringkasan Realisasi — ${MONTHS[draftReport.bulan]} ${draftReport.tahun}`;
+      $("wiz-subtitle").textContent = "Klik baris mana pun untuk memperbaiki jawaban, atau langsung simpan & unduh Excel.";
+      const live = calcLive(draftReport);
+      let rows = wizItems.map((it, idx) => {
+        const k = draftReport.indikator[it.ii].kegiatan[it.ik];
+        const kr = live.indResults[it.ii].kegs[it.ik];
+        const pi = predikatInfo(kr.score);
+        const isZero = (Number(k.realisasi) || 0) === 0;
+        return `
+          <div class="wiz-summary-row ${isZero ? "zero" : ""}" data-wizjump="${idx}">
+            <div style="min-width:0;flex:1">
+              <span class="code-badge">${esc(k.kode)}</span>
+              <span style="margin-left:6px;font-weight:600">${esc(k.uraian.slice(0, 68))}${k.uraian.length > 68 ? "…" : ""}</span>
+              ${isZero ? `<span class="hint" style="color:#b45309"> (Masih 0 — klik untuk ubah)</span>` : ""}
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;white-space:nowrap">
+              <strong>${k.realisasi} / ${k.target} ${esc(k.satuan)}</strong>
+              <span class="score-pill ${pi.cls}">${kr.score.toFixed(1)}%</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      body.innerHTML = `
+        <div class="kpi-card highlight" style="margin-bottom:14px;text-align:center">
+          <div class="kpi-label">Estimasi Hasil Capaian Akhir (${MONTHS[draftReport.bulan]} ${draftReport.tahun})</div>
+          <div class="kpi-val" style="font-size:32px">${live.finalScore.toFixed(2)}</div>
+          <div class="kpi-sub">Predikat: <strong>${esc(live.pred.label)}</strong></div>
+        </div>
+        <div style="max-height:280px;overflow-y:auto">${rows}</div>
+      `;
+      body.querySelectorAll("[data-wizjump]").forEach((el) => {
+        el.addEventListener("click", () => { wizStep = Number(el.dataset.wizjump); renderWizardStep(); });
+      });
+
+      btnNext.textContent = "⬇ Simpan & Download Excel";
+      btnNext.className = "btn btn-success";
+      btnNext.onclick = async () => {
+        await saveCurrentReport();
+        closeWizard();
+        window.location.href = `/api/reports/${encodeURIComponent(draftReport.id)}/excel`;
+      };
+      // Tambahkan tombol simpan saja di footer
+      let saveOnly = $("wiz-btn-save-only");
+      if (!saveOnly) {
+        saveOnly = document.createElement("button");
+        saveOnly.id = "wiz-btn-save-only";
+        saveOnly.type = "button";
+        saveOnly.className = "btn btn-primary";
+        saveOnly.textContent = "✅ Simpan Saja";
+        btnNext.parentNode.insertBefore(saveOnly, btnNext);
+      }
+      saveOnly.classList.remove("hidden");
+      saveOnly.onclick = async () => {
+        await saveCurrentReport();
+        closeWizard();
+      };
+      return;
+    }
+
+    const oldSaveOnly = $("wiz-btn-save-only");
+    if (oldSaveOnly) oldSaveOnly.classList.add("hidden");
+
+    const it = wizItems[wizStep];
+    const k = draftReport.indikator[it.ii].kegiatan[it.ik];
+    const target = Number(k.target) || 0;
+    const real = Number(k.realisasi) || 0;
+    const sliderMax = Math.max(Math.ceil(target * 2), Math.ceil(real * 1.25), 20);
+    const plus25 = Math.ceil(target * 1.25);
+
+    $("wiz-title").textContent = `💬 Pertanyaan ${wizStep + 1} dari ${totalQ} — ${MONTHS[draftReport.bulan]} ${draftReport.tahun}`;
+    $("wiz-subtitle").textContent = "Tekan Enter untuk langsung lanjut ke pertanyaan berikutnya";
+
+    body.innerHTML = `
+      <p class="wiz-question-head">Berapa realisasi untuk kegiatan ini pada bulan ${MONTHS[draftReport.bulan]} ${draftReport.tahun}?</p>
+      <div class="wiz-activity-box">
+        <div style="font-size:11.5px;font-weight:700;color:#9a3412;margin-bottom:4px">[${esc(it.indKode)}] ${esc(it.indNama)}</div>
+        <div style="font-size:14px;font-weight:600;color:#0f172a"><span class="code-badge">${esc(k.kode)}</span> ${esc(k.uraian)}</div>
+        <div class="wiz-tags">
+          <span class="wiz-tag target">🎯 Target: ${target} ${esc(k.satuan)}</span>
+          ${it.prev ? `<span class="wiz-tag prev">📅 ${esc(it.prev.period)}: ${it.prev.val} ${esc(k.satuan)}</span>` : ""}
+        </div>
+      </div>
+
+      <div class="wiz-input-stage">
+        <button type="button" class="wiz-stepper-btn" id="wiz-minus">−</button>
+        <input type="number" step="any" min="0" class="wiz-num-input" id="wiz-real-input" value="${real}" />
+        <button type="button" class="wiz-stepper-btn" id="wiz-plus">+</button>
+        <span class="wiz-unit-label">${esc(k.satuan)}</span>
+      </div>
+
+      <input type="range" class="wiz-slider" id="wiz-slider" min="0" max="${sliderMax}" step="1" value="${Math.min(real, sliderMax)}" />
+
+      <div class="quick-chips" style="justify-content:center">
+        <button type="button" class="chip" data-qval="0">0 (Nihil)</button>
+        <button type="button" class="chip" data-qval="${target}">Sesuai Target (${target})</button>
+        ${it.prev ? `<button type="button" class="chip" data-qval="${it.prev.val}">Bulan Lalu (${it.prev.val})</button>` : ""}
+        ${target > 0 ? `<button type="button" class="chip" data-qval="${plus25}">+25% Target (${plus25})</button>` : ""}
+      </div>
+
+      <div class="wiz-impact-bar" id="wiz-impact-bar"></div>
+
+      <details class="wiz-edit-details">
+        <summary>✏️ Edit target, satuan, atau uraian kegiatan ini</summary>
+        <div class="form-grid-3 mt-2">
+          <label class="field"><span>Target</span><input id="wiz-edit-target" type="number" step="any" min="0" value="${k.target}" /></label>
+          <label class="field"><span>Satuan</span><input id="wiz-edit-satuan" type="text" value="${esc(k.satuan)}" /></label>
+          <label class="field"><span>AK Realisasi</span><input id="wiz-edit-ak" type="number" step="any" min="0" value="${k.ak_realisasi || 0}" /></label>
+        </div>
+        <label class="field mt-2"><span>Uraian Kegiatan</span><input id="wiz-edit-uraian" type="text" value="${esc(k.uraian)}" /></label>
+      </details>
+    `;
+
+    const refreshImpact = () => {
+      const live = calcLive(draftReport);
+      const kr = live.indResults[it.ii].kegs[it.ik];
+      const pi = predikatInfo(kr.score);
+      const sub = live.indResults[it.ii].subtotal;
+      $("wiz-impact-bar").innerHTML = `
+        <div>Capaian ${esc(k.kode)}: <span class="score-pill ${pi.cls}">${kr.score.toFixed(2)}%</span></div>
+        <div>Subtotal ${esc(it.indKode)}: <strong>${sub.toFixed(2)}</strong></div>
+        <div>Estimasi Akhir: <strong>${live.finalScore.toFixed(2)} ${esc(live.pred.label)}</strong></div>
+      `;
+    };
+    refreshImpact();
+
+    const inp = $("wiz-real-input");
+    const slider = $("wiz-slider");
+    const setVal = (v) => {
+      const num = Math.max(0, parseFloat(v) || 0);
+      k.realisasi = num;
+      inp.value = num;
+      if (num > Number(slider.max)) slider.max = Math.ceil(num * 1.25);
+      slider.value = num;
+      refreshImpact();
+    };
+
+    $("wiz-minus").addEventListener("click", () => setVal((Number(k.realisasi) || 0) - 1));
+    $("wiz-plus").addEventListener("click", () => setVal((Number(k.realisasi) || 0) + 1));
+    inp.addEventListener("input", () => {
+      k.realisasi = Math.max(0, parseFloat(inp.value) || 0);
+      if (k.realisasi > Number(slider.max)) slider.max = Math.ceil(k.realisasi * 1.25);
+      slider.value = k.realisasi;
+      refreshImpact();
+    });
+    slider.addEventListener("input", () => setVal(slider.value));
+    body.querySelectorAll("button[data-qval]").forEach((ch) => {
+      ch.addEventListener("click", () => setVal(ch.dataset.qval));
+    });
+    $("wiz-edit-target").addEventListener("input", (e) => { k.target = parseFloat(e.target.value) || 0; refreshImpact(); });
+    $("wiz-edit-satuan").addEventListener("input", (e) => { k.satuan = e.target.value; });
+    $("wiz-edit-ak").addEventListener("input", (e) => { k.ak_realisasi = parseFloat(e.target.value) || 0; });
+    $("wiz-edit-uraian").addEventListener("input", (e) => { k.uraian = e.target.value; });
+
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        wizStep++;
+        renderWizardStep();
+      }
+    });
+
+    btnNext.textContent = wizStep === totalQ - 1 ? "Lihat Ringkasan →" : "Lanjut →";
+    btnNext.className = "btn btn-primary";
+    btnNext.onclick = () => {
+      wizStep++;
+      renderWizardStep();
+    };
+
+    setTimeout(() => { inp.focus(); inp.select(); }, 30);
   }
 
   async function syncReports(scope, includeMasterKegiatan) {
@@ -1015,7 +1395,13 @@
     $("btn-new-month").addEventListener("click", openNewMonthModal);
     $("btn-new-month-2").addEventListener("click", openNewMonthModal);
     document.querySelectorAll("[data-close]").forEach((el) => {
-      el.addEventListener("click", () => $(el.dataset.close).classList.add("hidden"));
+      el.addEventListener("click", () => {
+        if (el.dataset.close === "modal-wizard") {
+          closeWizard();
+        } else {
+          $(el.dataset.close).classList.add("hidden");
+        }
+      });
     });
     $("btn-confirm-new-month").addEventListener("click", async () => {
       try {
@@ -1028,18 +1414,57 @@
             copy_realisasi: $("new-copy-real").checked,
           }),
         });
+        qaBannerDismissedFor = "";
         applyState(res);
         $("modal-new-month").classList.add("hidden");
         toast(`Laporan baru ${res.created_id} berhasil dibuat!`, "success");
         switchTab("laporan");
+        if (!$("new-copy-real").checked) {
+          setTimeout(() => openWizard(true), 250);
+        }
       } catch (e) {
         toast(e.message, "error");
       }
     });
 
-    // Persistent Print Setup (auto-save)
-    ["print-paper", "print-orient", "print-fit"].forEach((id) => {
-      $(id).addEventListener("change", savePrintConfig);
+    // Interactive Q&A Notification Banner & Wizard
+    $("btn-qa-banner-start").addEventListener("click", () => openWizard(true));
+    $("btn-qa-banner-fill-target").addEventListener("click", fillAllToTarget);
+    $("btn-qa-banner-dismiss").addEventListener("click", () => {
+      if (draftReport) qaBannerDismissedFor = draftReport.id;
+      $("realisasi-notif-banner").classList.add("hidden");
+    });
+    $("btn-open-wizard").addEventListener("click", () => openWizard(false));
+    $("wiz-btn-prev").addEventListener("click", () => {
+      if (wizStep > 0) {
+        wizStep--;
+        renderWizardStep();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      const wiz = $("modal-wizard");
+      if (!wiz || wiz.classList.contains("hidden")) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeWizard();
+      } else if (e.key === "ArrowLeft" && document.activeElement.tagName !== "INPUT") {
+        if (wizStep > 0) { wizStep--; renderWizardStep(); }
+      } else if (e.key === "ArrowRight" && document.activeElement.tagName !== "INPUT") {
+        if (wizStep < wizItems.length) { wizStep++; renderWizardStep(); }
+      }
+    });
+
+    // KBBI / BKN Standards Preview & Normalize
+    if ($("btn-refresh-std-preview")) {
+      $("btn-refresh-std-preview").addEventListener("click", refreshStandardsPreview);
+    }
+    if ($("btn-apply-std-normalize")) {
+      $("btn-apply-std-normalize").addEventListener("click", applyStandardsNormalize);
+    }
+
+    // Persistent Print Setup & Writing Standard (auto-save)
+    ["print-paper", "print-orient", "print-fit", "print-standard"].forEach((id) => {
+      if ($(id)) $(id).addEventListener("change", savePrintConfig);
     });
 
     // Quick & Full Sync

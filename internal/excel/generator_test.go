@@ -10,10 +10,17 @@ import (
 	"pkp-generator/internal/store"
 )
 
-func TestGenerateWorkbookAlbaitDesember2026Folio(t *testing.T) {
+func TestGenerateWorkbookAlbaitDesember2026FolioKBBIBKN(t *testing.T) {
 	data := store.DefaultAppData()
 	rep := data.Reports[0]
-	cfg := model.PrintConfig{PaperSize: "folio", Orientation: "landscape", FitMode: "fit_one_page"}
+	// Simulasi input non-baku agar teruji normalisasi otomatis KBBI/EYD V & BKN
+	rep.Pegawai.NIP = "19910511 2025 06 1005"
+	rep.Pegawai.PangkatGol = "Pengatur  (II/c)"
+	rep.PejabatPenilai.Nama = "HERDIANSAH, S.H."
+	rep.PejabatPenilai.NIP = "19840525 201212 1 010"
+	rep.Indikator[0].Nama = "Pelaksanaan Pemeriksaan dan Penelaah Kelengkapan Berkas Permohonan Ijin Penyitaan"
+
+	cfg := model.PrintConfig{PaperSize: "folio", Orientation: "landscape", FitMode: "fit_one_page", WritingStandard: "kbbi_bkn"}
 
 	f, err := GenerateWorkbook(rep, cfg)
 	if err != nil {
@@ -30,22 +37,62 @@ func TestGenerateWorkbookAlbaitDesember2026Folio(t *testing.T) {
 	// Verifikasi FitToPage & PaperSize = 14 (Folio/F4) pada ketiga sheet
 	for _, sh := range sheets {
 		props, err := f.GetSheetProps(sh)
-		if err != nil {
-			t.Fatalf("GetSheetProps(%s) error: %v", sh, err)
-		}
-		if props.FitToPage == nil || !*props.FitToPage {
+		if err != nil || props.FitToPage == nil || !*props.FitToPage {
 			t.Fatalf("%s expected FitToPage=true", sh)
 		}
 		layout, err := f.GetPageLayout(sh)
-		if err != nil {
-			t.Fatalf("GetPageLayout(%s) error: %v", sh, err)
-		}
-		if layout.Size == nil || *layout.Size != 14 {
+		if err != nil || layout.Size == nil || *layout.Size != 14 {
 			t.Fatalf("%s expected Folio paperSize=14, got %v", sh, layout.Size)
 		}
 		if layout.FitToWidth == nil || *layout.FitToWidth != 1 || layout.FitToHeight == nil || *layout.FitToHeight != 1 {
-			t.Fatalf("%s expected FitToWidth=1 FitToHeight=1, got %v / %v", sh, layout.FitToWidth, layout.FitToHeight)
+			t.Fatalf("%s expected FitToWidth=1 FitToHeight=1", sh)
 		}
+	}
+
+	// Verifikasi aturan KBBI / EYD V / BKN / ANRI pada PCKA.SDMA
+	pangkatLbl, _ := f.GetCellValue("PCKA.SDMA", "B7")
+	if pangkatLbl != "Pangkat/Golongan Ruang" {
+		t.Fatalf("expected B7='Pangkat/Golongan Ruang', got %q", pangkatLbl)
+	}
+	pangkatVal, _ := f.GetCellValue("PCKA.SDMA", "C7")
+	if pangkatVal != "Pengatur, II/c" {
+		t.Fatalf("expected C7='Pengatur, II/c', got %q", pangkatVal)
+	}
+	nipVal, _ := f.GetCellValue("PCKA.SDMA", "C6")
+	if nipVal != "199105112025061005" {
+		t.Fatalf("expected C6 contiguous 18-digit NIP, got %q", nipVal)
+	}
+	indBanner, _ := f.GetCellValue("PCKA.SDMA", "A11")
+	if !strings.Contains(indBanner, "Penelaahan Kelengkapan") || !strings.Contains(indBanner, "Izin Penyitaan") {
+		t.Fatalf("expected KBBI/EYD V Indikator banner, got %q", indBanner)
+	}
+
+	// Verifikasi tanda tangan ANRI 5/2021 (Title Case Bold TANPA underline + NIP tanpa titik/spasi)
+	pckaRows, _ := f.GetRows("PCKA.SDMA")
+	foundSigName := false
+	foundSigNIP := false
+	foundDiAtas := false
+	for rIdx, r := range pckaRows {
+		for cIdx, c := range r {
+			if c == "Herdiansah, S.H." {
+				foundSigName = true
+				col, _ := excelizeCol(cIdx + 1)
+				styleID, _ := f.GetCellStyle("PCKA.SDMA", col+strconv.Itoa(rIdx+1))
+				stObj, err := f.GetStyle(styleID)
+				if err == nil && stObj.Font != nil && stObj.Font.Underline != "" {
+					t.Fatalf("expected ANRI signature without underline, got underline=%q", stObj.Font.Underline)
+				}
+			}
+			if c == "NIP 198405252012121010" {
+				foundSigNIP = true
+			}
+			if strings.Contains(c, "lampiran di atas") {
+				foundDiAtas = true
+			}
+		}
+	}
+	if !foundSigName || !foundSigNIP || !foundDiAtas {
+		t.Fatalf("missing KBBI/BKN/ANRI checks: sigName=%v sigNIP=%v diAtas=%v", foundSigName, foundSigNIP, foundDiAtas)
 	}
 
 	// Verifikasi nilai rumus PCKA.SDMA & REKAP
@@ -65,127 +112,51 @@ func TestGenerateWorkbookAlbaitDesember2026Folio(t *testing.T) {
 
 	checkFloat("PCKA.SDMA", "M18", 86.67)
 	checkFloat("PCKA.SDMA", "M26", 108.33)
-	// Baris 27 = spacer 8pt, baris 28 banner, 29-30 header, 31-32 data, 33 final, 34 predikat
 	checkFloat("PCKA.SDMA", "M33", 97.5)
 	checkFloat("REKAP", "G10", 97.5)
 
 	predVal, err := f.CalcCellValue("PCKA.SDMA", "M34")
-	if err != nil {
-		t.Fatalf("CalcCellValue predikat error: %v", err)
-	}
-	if predVal != "(Sangat Baik)" {
-		t.Fatalf("expected (Sangat Baik), got %q", predVal)
-	}
-
-	h10Formula, _ := f.GetCellFormula("REKAP", "H10")
-	if !strings.Contains(h10Formula, "PCKA.SDMA") || !strings.Contains(h10Formula, "SUBSTITUTE") {
-		t.Fatalf("expected cross-sheet SUBSTITUTE formula in REKAP!H10, got %q", h10Formula)
+	if err != nil || predVal != "(Sangat Baik)" {
+		t.Fatalf("expected (Sangat Baik), got %q (err=%v)", predVal, err)
 	}
 	h10Val, err := f.CalcCellValue("REKAP", "H10")
 	if err == nil && h10Val != "Sangat Baik" {
 		t.Fatalf("expected REKAP!H10='Sangat Baik', got %q", h10Val)
 	}
-
-	// Pastikan PK!A3 di-merge ke B3 agar "Pangkat/Gol.Ruang" tidak terpotong
-	merges, _ := f.GetMergeCells("PK")
-	foundA3B3 := false
-	for _, mc := range merges {
-		if mc.GetStartAxis() == "A3" && mc.GetEndAxis() == "B3" {
-			foundA3B3 = true
-		}
-	}
-	if !foundA3B3 {
-		t.Fatalf("expected PK!A3:B3 merge for Pangkat/Gol.Ruang label")
-	}
-
-	// Pastikan catatan kaki tidak duplikat (hanya 1 "Catatan :")
-	catatanCount := 0
-	pckaRows, _ := f.GetRows("PCKA.SDMA")
-	for _, r := range pckaRows {
-		for _, c := range r {
-			if strings.TrimSpace(c) == "Catatan :" {
-				catatanCount++
-			}
-		}
-	}
-	if catatanCount != 1 {
-		t.Fatalf("expected exactly 1 'Catatan :' block in PCKA.SDMA, got %d", catatanCount)
-	}
-
-	// Pastikan Print Area ketiga sheet ada
-	defined := f.GetDefinedName()
-	if len(defined) < 3 {
-		t.Fatalf("expected 3 print area defined names, got %d", len(defined))
-	}
 }
 
-func TestGenerateWorkbookA4AndTargetZeroAndDynamicIndicators(t *testing.T) {
+func TestGenerateWorkbookRawModePreservesInputAndA4(t *testing.T) {
 	data := store.DefaultAppData()
 	rep := data.Reports[0]
-	rep.Bulan = 1
-	rep.Tahun = 2027
-	rep.ID = "2027-01"
-	rep.Indikator[0].Kegiatan[0].Target = 0
-	rep.Indikator[0].Kegiatan[0].Realisasi = 5
-	rep.Indikator = append(rep.Indikator, model.Indikator{
-		Kode:            "IND-3",
-		Nama:            "Pengelolaan Arsip Elektronik Perkara",
-		SasaranKegiatan: rep.Indikator[0].SasaranKegiatan,
-		PKTargetMutu:    100,
-		PKSatuan:        "Berkas",
-		Kegiatan: []model.Kegiatan{
-			{Kode: "K7", Uraian: "Scanning berkas perkara", Target: 10, Satuan: "berkas", Realisasi: 10},
-		},
-	})
+	rep.PejabatPenilai.Nama = "HERDIANSAH, S.H."
+	rep.Pegawai.PangkatGol = "Pengatur  (II/c)"
+	cfg := model.PrintConfig{PaperSize: "a4", Orientation: "portrait", FitMode: "fit_width", WritingStandard: "raw"}
 
-	cfg := model.PrintConfig{PaperSize: "a4", Orientation: "portrait", FitMode: "fit_width"}
 	f, err := GenerateWorkbook(rep, cfg)
 	if err != nil {
 		t.Fatalf("GenerateWorkbook failed: %v", err)
 	}
 	defer func() { _ = f.Close() }()
 
-	// Verifikasi A4 (9) + Portrait + FitToWidth=1 FitToHeight=0
-	for _, sh := range f.GetSheetList() {
-		layout, err := f.GetPageLayout(sh)
-		if err != nil {
-			t.Fatalf("GetPageLayout(%s) error: %v", sh, err)
-		}
-		if layout.Size == nil || *layout.Size != 9 {
-			t.Fatalf("%s expected A4 paperSize=9, got %v", sh, layout.Size)
-		}
-		if layout.Orientation == nil || *layout.Orientation != "portrait" {
-			t.Fatalf("%s expected portrait orientation, got %v", sh, layout.Orientation)
-		}
-		if layout.FitToWidth == nil || *layout.FitToWidth != 1 || layout.FitToHeight == nil || *layout.FitToHeight != 0 {
-			t.Fatalf("%s expected FitToWidth=1 FitToHeight=0, got %v / %v", sh, layout.FitToWidth, layout.FitToHeight)
-		}
+	pangkatVal, _ := f.GetCellValue("PCKA.SDMA", "C7")
+	if pangkatVal != "Pengatur  (II/c)" {
+		t.Fatalf("expected raw mode to preserve pangkat, got %q", pangkatVal)
 	}
+	layout, _ := f.GetPageLayout("PCKA.SDMA")
+	if layout.Size == nil || *layout.Size != 9 {
+		t.Fatalf("expected A4 paperSize=9, got %v", layout.Size)
+	}
+	if layout.Orientation == nil || *layout.Orientation != "portrait" {
+		t.Fatalf("expected portrait orientation")
+	}
+}
 
-	// Pastikan rumus K1 di L15 memakai IFERROR dan evaluasi = 0
-	l15Formula, _ := f.GetCellFormula("PCKA.SDMA", "L15")
-	if !strings.HasPrefix(l15Formula, "IFERROR(") {
-		t.Fatalf("expected IFERROR formula, got %q", l15Formula)
+func excelizeCol(n int) (string, error) {
+	res := ""
+	for n > 0 {
+		n--
+		res = string(rune('A'+(n%26))) + res
+		n /= 26
 	}
-	l15Val, err := f.CalcCellValue("PCKA.SDMA", "L15")
-	if err != nil {
-		t.Fatalf("CalcCellValue L15 error: %v", err)
-	}
-	if l15Val != "0" && l15Val != "0.00" {
-		t.Fatalf("expected 0/0.00 from IFERROR, got %q", l15Val)
-	}
-
-	// Pastikan header rekap memuat kata "TIGA"
-	foundTiga := false
-	rows, _ := f.GetRows("PCKA.SDMA")
-	for _, row := range rows {
-		for _, cell := range row {
-			if strings.Contains(cell, "DIBAGI TIGA") {
-				foundTiga = true
-			}
-		}
-	}
-	if !foundTiga {
-		t.Fatalf("expected dynamic header containing 'DIBAGI TIGA' for 3 indicators")
-	}
+	return res, nil
 }

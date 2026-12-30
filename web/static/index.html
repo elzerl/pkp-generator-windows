@@ -96,7 +96,37 @@
 
       <!-- TAB 1: LAPORAN BULANAN -->
       <section id="tab-laporan" class="tab-panel active">
+        <!-- Notification prompt untuk Easy Input tanya-jawab -->
+        <div id="realisasi-notif-banner" class="qa-notif-banner hidden">
+          <div class="qa-notif-left">
+            <div class="qa-pulse-icon">💬</div>
+            <div>
+              <div class="qa-notif-title" id="qa-notif-title">Pertanyaan Pengisian Realisasi</div>
+              <div class="qa-notif-sub" id="qa-notif-sub">Beberapa kegiatan masih bernilai 0. Jawab satu per satu lewat panduan interaktif agar lebih cepat dan akurat.</div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="btn-qa-banner-fill-target" class="btn btn-outline btn-sm" type="button">⚡ Isi Semua = Target</button>
+            <button id="btn-qa-banner-start" class="btn btn-primary btn-sm" type="button">✨ Jawab Pertanyaan (Easy Input)</button>
+            <button id="btn-qa-banner-dismiss" class="btn-dismiss" title="Tutup sementara">×</button>
+          </div>
+        </div>
+
         <div id="kpi-grid" class="kpi-grid"></div>
+
+        <!-- Bar Progres Kelengkapan Pengisian -->
+        <div class="completion-card">
+          <div class="completion-info">
+            <strong id="completion-label">Kelengkapan Realisasi: 0/0 kegiatan terisi</strong>
+            <span class="hint" style="margin:0">Gunakan tombol stepper <code>−</code>/<code>+</code>, chip <code>=Target</code>, atau panduan tanya-jawab interaktif.</span>
+          </div>
+          <div class="completion-bar-wrap">
+            <div class="completion-track">
+              <div id="completion-fill" class="completion-fill" style="width:0%"></div>
+            </div>
+            <button id="btn-open-wizard" class="btn btn-accent btn-sm" type="button">💬 Easy Input (Tanya-Jawab)</button>
+          </div>
+        </div>
 
         <div class="card">
           <div class="card-header">
@@ -106,7 +136,7 @@
             </div>
             <div class="btn-row">
               <button id="btn-sync-quick" class="btn btn-outline" title="Sinkronkan profil, penilai & kop SK ke bulan aktif">🔁 Sinkronkan Profil</button>
-              <button id="btn-goto-ai" class="btn btn-accent">✨ Input Realisasi via AI</button>
+              <button id="btn-goto-ai" class="btn btn-outline">✨ Prompt Master AI</button>
               <button id="btn-save-report" class="btn btn-primary">Simpan Perubahan</button>
             </div>
           </div>
@@ -128,7 +158,7 @@
             </label>
           </div>
           <div class="print-bar mt-3">
-            <div class="print-bar-label">🖨️ Format Kertas Persisten (Berlaku ke 3 Sheet Excel):</div>
+            <div class="print-bar-label">🖨️ Format Kertas &amp; Standar Penulisan Persisten:</div>
             <div class="print-bar-controls">
               <label class="field-inline">
                 <span>Kertas</span>
@@ -140,8 +170,8 @@
               <label class="field-inline">
                 <span>Orientasi</span>
                 <select id="print-orient" class="select-compact">
-                  <option value="landscape">Landscape (Mendatar)</option>
-                  <option value="portrait">Portrait (Tegak)</option>
+                  <option value="landscape">Landscape</option>
+                  <option value="portrait">Portrait</option>
                 </select>
               </label>
               <label class="field-inline">
@@ -149,6 +179,13 @@
                 <select id="print-fit" class="select-compact">
                   <option value="fit_one_page">1 Halaman Penuh</option>
                   <option value="fit_width">Lebar 1 Halaman</option>
+                </select>
+              </label>
+              <label class="field-inline">
+                <span>Penulisan</span>
+                <select id="print-standard" class="select-compact" title="Aturan penulisan nama, gelar, NIP, pangkat, dan judul pada Excel">
+                  <option value="kbbi_bkn">KBBI (EYD V) &amp; BKN</option>
+                  <option value="raw">Input Asli (Manual)</option>
                 </select>
               </label>
             </div>
@@ -308,6 +345,42 @@
             <label class="field"><span>Nomor SK</span><input id="sk-nomor" type="text" /></label>
             <label class="field"><span>Tanggal SK</span><input id="sk-tgl" type="text" /></label>
           </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>📖 Standar Penulisan KBBI (EYD V), BKN &amp; ANRI</h2>
+              <p class="card-desc">Diterapkan otomatis saat mengekspor Excel jika mode <strong>KBBI (EYD V) &amp; BKN</strong> aktif, atau rapikan langsung ke database lokal.</p>
+            </div>
+            <div class="btn-row">
+              <button id="btn-refresh-std-preview" class="btn btn-outline btn-sm" type="button">🔍 Cek Ejaan &amp; Format</button>
+              <button id="btn-apply-std-normalize" class="btn btn-primary btn-sm" type="button">✨ Rapikan Data Tersimpan</button>
+            </div>
+          </div>
+          <div class="rules-grid">
+            <div class="rule-box">
+              <strong>1. Nama &amp; Gelar (EYD V / ANRI 5/2021)</strong>
+              Title Case, bukan huruf kapital semua; gelar belakang dipisah koma &amp; bertitik (contoh: <code>Herdiansah, S.H.</code>, <code>Sukadi, S.H., M.H.</code>).
+            </div>
+            <div class="rule-box">
+              <strong>2. Tanda Tangan (Peraturan ANRI 5/2021)</strong>
+              Nama pejabat <strong>tebal tanpa garis bawah</strong>; jabatan penandatangan diakhiri koma (<code>Pejabat Penilai,</code>).
+            </div>
+            <div class="rule-box">
+              <strong>3. NIP 18 Digit (Perka BKN 43/2007)</strong>
+              Singkatan <code>NIP</code> kapital <strong>tanpa titik</strong>, angka 18 digit bersambung tanpa spasi (<code>NIP 198405252012121010</code>).
+            </div>
+            <div class="rule-box">
+              <strong>4. Pangkat/Golongan Ruang (BKN)</strong>
+              Format baku spasi tunggal: <code>Pengatur, II/c</code> (Romawi kapital, huruf ruang kecil).
+            </div>
+            <div class="rule-box">
+              <strong>5. Judul &amp; Ejaan Baku (EYD V / KBBI)</strong>
+              Title Case pada judul indikator (kata tugas kecil: <em>dan, di, ke, dari, pada, yang</em>), koreksi baku: <em>izin, penelaahan, di atas, analisis</em>.
+            </div>
+          </div>
+          <div id="std-preview-container" class="mt-2"></div>
         </div>
 
         <div class="card">
@@ -511,6 +584,31 @@
       <div class="modal-footer">
         <button class="btn btn-outline" data-close="modal-new-month">Batal</button>
         <button id="btn-confirm-new-month" class="btn btn-primary">Buat Laporan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Interactive Easy Input Question Wizard -->
+  <div id="modal-wizard" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog wizard-dialog">
+      <div class="modal-header">
+        <div>
+          <h3 id="wiz-title">💬 Easy Input Realisasi — Tanya-Jawab</h3>
+          <div id="wiz-subtitle" class="hint" style="margin:2px 0 0">Jawab setiap pertanyaan atau tekan Enter untuk lanjut</div>
+        </div>
+        <button class="modal-close" data-close="modal-wizard">×</button>
+      </div>
+      <div class="wizard-progress-track">
+        <div id="wiz-progress-fill" class="wizard-progress-fill" style="width:0%"></div>
+      </div>
+      <div id="wiz-steps-nav" class="wizard-steps-nav"></div>
+      <div id="wiz-body" class="modal-body"></div>
+      <div class="modal-footer" id="wiz-footer">
+        <button id="wiz-btn-prev" class="btn btn-outline" type="button">← Sebelumnya</button>
+        <div class="btn-row">
+          <button id="wiz-btn-next" class="btn btn-primary" type="button">Lanjut →</button>
+        </div>
       </div>
     </div>
   </div>

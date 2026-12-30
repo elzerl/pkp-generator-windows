@@ -2,39 +2,34 @@
 
 Aplikasi desktop Windows portabel berbasis **Go + Offline Web UI + `excelize/v2`** untuk menghasilkan laporan bulanan **Penilaian Kinerja Pegawai (PKP)** resmi sesuai format **Lampiran Keputusan Sekretaris Mahkamah Agung RI No. 578/SEK/SK/VIII/2020** (studi kasus awal: **Pengadilan Negeri Pagar Alam Kelas II**).
 
-## Fitur Terbaru (v1.1.0)
+## Fitur Terbaru (v1.2.0)
 
-- **Notifikasi Update & Sinkronisasi 1-Klik dari GitHub**: aplikasi otomatis mengecek `version.json` saat dibuka, menampilkan banner & badge notifikasi bila ada versi baru, serta menyediakan tombol **Sinkronkan & Update** (verifikasi SHA-256 & header PE, rollback otomatis jika gagal, dan data `pkp_data.json` tetap utuh).
-- **Format Kertas Persisten (`Folio / F4` atau `A4`)**: pilih **Folio / F4 (215 × 330 mm)** atau **A4 (210 × 297 mm)**, **Orientasi** (`Landscape` / `Portrait`), dan **Skala Cetak** (`1 Halaman Penuh` / `Lebar 1 Halaman`). Tersimpan permanen di `pkp_data.json` dan berlaku ke ketiga sheet Excel.
-- **Template Output Excel Lebih Rapi & Siap Cetak**:
-  - Tipografi seragam `Arial Narrow` (terjamin tersedia di seluruh PC Windows).
-  - Border ganda rapi tepat di bawah baris penomoran kolom, `Indent` pada teks kiri agar tidak mepet garis, serta border penuh pada banner indikator/rekap.
-  - Format tanggal bulan berbahasa Indonesia (`[$-id-ID]mmmm yyyy`), tanda tangan tebal bergaris bawah, dan catatan kaki di-merge penuh dengan `WrapText`.
-  - Perbaikan tata letak sheet `PK` (`A:B` di-merge agar label *Pangkat/Gol.Ruang* tidak terpotong, serta distribusi tinggi baris otomatis pada *Sasaran Kegiatan*).
-- **Sinkronisasi Profil & Master**: tombol **Sinkronkan Profil** (bulan aktif) dan **Sinkronkan ke Semua Laporan** (tanpa menghapus angka realisasi dengan kode yang sama).
+- **Standar Penulisan KBBI (EYD V), Perka BKN No. 43/2007, & Peraturan ANRI No. 5/2021**:
+  - **Nama & Gelar (EYD V / ANRI 5/2021)**: Title Case (bukan kapital semua), partikel nama (`bin`/`binti`/`van`/`de`) kecil, gelar dipisah koma & bertitik baku (`Herdiansah, S.H.`, `Sukadi, S.H., M.H.`).
+  - **Blok Tanda Tangan (Peraturan ANRI 5/2021)**: nama penandatangan **tebal tanpa garis bawah**, jabatan diakhiri koma (`Pejabat Penilai,`, `Atasan Pejabat Penilai,`).
+  - **NIP 18 Digit (Perka BKN 43/2007)**: singkatan `NIP` kapital **tanpa titik**, angka 18 digit bersambung tanpa spasi (`NIP 198405252012121010`).
+  - **Pangkat/Golongan Ruang (BKN)**: format baku `<Pangkat>, <Gol>/<ruang>` (`Pengatur, II/c`), label `Pangkat/Golongan Ruang`.
+  - **Judul & Ejaan Baku (EYD V / KBBI)**: Title Case pada judul indikator (kata tugas kecil: `dan, di, ke, dari, pada, yang`), koreksi otomatis (`izin`, `penelaahan`, `di atas`, `analisis`, `kualitas`, `jadwal`, `risiko`, `sistem`, `aktivitas`, `efektivitas`).
+  - Dapat diubah ke mode **Input Asli (Manual)** secara persisten atau langsung diterapkan ke database lokal lewat tombol **Rapikan Data Tersimpan**.
+- **Easy Input Interaktif (Notifikasi Pertanyaan & Question Wizard)**:
+  - Banner notifikasi otomatis muncul jika masih ada kegiatan bernilai `0` atau saat Anda membuat bulan baru.
+  - Panduan **Tanya-Jawab (Question Wizard)** per kegiatan dilengkapi tombol stepper **`−` / `+`**, **range slider**, chip jawaban cepat (`0`, `Sesuai Target`, `Bulan Lalu`, `+25% Target`), kalkulasi dampak skor & predikat secara *live*, pintasan `Enter` / `Esc`, dan halaman ringkasan klik-untuk-edit.
+  - Tabel utama **Laporan Bulanan** kini memiliki **bar progres kelengkapan pengisian**, stepper **`−`/`+`** langsung per baris, tombol cepat **`=Target`**, dan bar progres mini di bawah skor.
 
-## Fitur Utama
+## Fitur Inti (v1.1.0+)
 
-1. **Otomatisasi Penuh 3 Sheet Excel Resmi (`PK`, `REKAP`, `PCKA.SDMA`)**
-   - Seluruh rumus Excel tetap aktif (`IFERROR`, `AVERAGE`, cross-sheet `REKAP -> PCKA.SDMA`, dan rumus predikat `(Buruk)`–`(Sangat Baik)`).
-   - `FitToPage` aktif dengan `Print_Area` tepat per sheet.
-2. **Alur Prompt Master AI (Tanpa Wajib API Key)**
-   - Otomatis menyusun Prompt Master lengkap berisi konteks bulan aktif, indikator (`IND-1`, `IND-2`, ...), kode kegiatan (`K1`..`Kn`), target, satuan, dan skema JSON wajib.
-   - Salin ke ChatGPT / Gemini / Claude → tempel balasan JSON-nya → **Preview diff & nilai baru** → **Terapkan ke Laporan**.
-   - Tersedia pula opsi **Kirim Langsung via API** (Google Gemini, OpenAI-compatible/OpenRouter, atau Ollama lokal).
-3. **Portabel 1 File `.exe` (Tanpa Instalasi)**
-   - Database lokal tersimpan di `pkp_data.json` dan hasil Excel bisa langsung diunduh atau disimpan ke folder `Output_Laporan/` di sebelah file `.exe`.
-   - Mendukung **Backup & Restore JSON** serta **single-instance**.
+- **Notifikasi Update & Sinkronisasi 1-Klik dari GitHub**: cek otomatis `version.json`, banner notifikasi & badge oranye, serta verifikasi SHA-256 & header PE sebelum memasang `.exe` terbaru (`pkp_data.json` tetap utuh).
+- **Format Kertas Persisten (`Folio / F4` atau `A4`)**: `Folio / F4 (215 × 330 mm)` atau `A4 (210 × 297 mm)`, orientasi `Landscape`/`Portrait`, skala `1 Halaman Penuh`/`Lebar 1 Halaman`, tersimpan permanen dan berlaku ke 3 sheet.
+- **Otomatisasi 3 Sheet Excel Resmi (`PK`, `REKAP`, `PCKA.SDMA`)**: rumus aktif (`IFERROR`, `AVERAGE`, cross-sheet `REKAP -> PCKA.SDMA`, predikat otomatis), `Arial Narrow` rapi, tanggal bulan format Indonesia, border ganda tepat, catatan kaki ter-merge penuh.
+- **Alur Prompt Master AI (Tanpa Wajib API Key)** + opsi API langsung (Gemini, OpenAI-compatible, Ollama lokal) + Backup/Restore JSON.
 
 ## Cara Menggunakan di Windows
 
 1. Unduh **`PKP-Generator.exe`** langsung dari [`release/PKP-Generator.exe`](release/PKP-Generator.exe) (atau klik tombol **Download raw file**).
 2. Letakkan di folder khusus, misalnya `D:\PKP-Generator\PKP-Generator.exe`.
-3. Klik dua kali **`PKP-Generator.exe`**. *(Jika muncul peringatan Windows SmartScreen untuk file `.exe` baru tanpa sertifikat komersial, klik **More info → Run anyway**.)*
-4. Data awal sudah berisi contoh **Desember 2026** (*Albait Asfahani Ismail — Dokumentalis Hukum*, nilai akhir `97.50 (Sangat Baik)`).
-5. Pilih ukuran kertas (**Folio / F4** atau **A4**), orientasi, dan skala cetak langsung di tab **Laporan Bulanan** — pilihan otomatis tersimpan permanen.
-6. Saat ada pembaruan versi baru di GitHub, notifikasi akan muncul di bagian atas aplikasi beserta tombol **Sinkronkan & Update**.
-7. Tutup aplikasi melalui tombol **⏻ Tutup Aplikasi** di kiri bawah.
+3. Klik dua kali **`PKP-Generator.exe`**. *(Pengguna v1.1.0 ke atas cukup klik notifikasi **Sinkronkan & Update** di dalam aplikasi.)*
+4. Saat ada kegiatan bernilai `0` atau bulan baru dibuat, klik **✨ Jawab Pertanyaan (Easy Input)** untuk mengisi realisasi secara interaktif.
+5. Pilih ukuran kertas (**Folio / F4** atau **A4**) dan standar penulisan (**KBBI (EYD V) & BKN** atau **Input Asli**) di tab **Laporan Bulanan**.
 
 ## Build dari Source Code
 
@@ -42,7 +37,3 @@ Aplikasi desktop Windows portabel berbasis **Go + Offline Web UI + `excelize/v2`
 go test -v ./...
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -H=windowsgui" -o release/PKP-Generator.exe .
 ```
-
-## Privasi & Keamanan Data
-
-File `pkp_data.json`, `Output_Laporan/`, dan file `.xlsx` lokal **tidak pernah dimasukkan ke Git** (`.gitignore`). Seluruh data pegawai dan API Key (jika diisi) tersimpan lokal hanya di komputer Anda.

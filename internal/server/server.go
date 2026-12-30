@@ -13,6 +13,7 @@ import (
 	"pkp-generator/internal/excel"
 	"pkp-generator/internal/model"
 	"pkp-generator/internal/prompt"
+	"pkp-generator/internal/standards"
 	"pkp-generator/internal/store"
 	"pkp-generator/internal/updater"
 	"pkp-generator/web"
@@ -50,6 +51,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/update/check", s.handleCheckUpdate)
 	s.mux.HandleFunc("POST /api/update/apply", s.handleApplyUpdate)
 	s.mux.HandleFunc("POST /api/sync", s.handleSync)
+	s.mux.HandleFunc("GET /api/standards/preview", s.handleStandardsPreview)
+	s.mux.HandleFunc("POST /api/standards/normalize", s.handleStandardsNormalize)
 	s.mux.HandleFunc("POST /api/reports", s.handleCreateReport)
 	s.mux.HandleFunc("POST /api/reports/active", s.handleSetActiveReport)
 	s.mux.HandleFunc("PUT /api/reports/{id}", s.handleUpdateReport)
@@ -460,6 +463,35 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 	}
 	payload := s.buildStatePayload()
 	payload["synced_count"] = count
+	writeJSON(w, http.StatusOK, payload)
+}
+
+func (s *Server) handleStandardsPreview(w http.ResponseWriter, r *http.Request) {
+	data := s.store.Snapshot()
+	id := r.URL.Query().Get("report_id")
+	if id == "" {
+		id = data.ActiveReportID
+	}
+	rep, ok := s.store.GetReport(id)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "Laporan tidak ditemukan")
+		return
+	}
+	changes := standards.BuildPreviewDiff(rep)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"report_id": rep.ID,
+		"changes":   changes,
+	})
+}
+
+func (s *Server) handleStandardsNormalize(w http.ResponseWriter, r *http.Request) {
+	count, err := s.store.NormalizeAllToStandards()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	payload := s.buildStatePayload()
+	payload["normalized_count"] = count
 	writeJSON(w, http.StatusOK, payload)
 }
 

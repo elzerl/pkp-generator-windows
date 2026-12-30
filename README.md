@@ -25,7 +25,7 @@ Aplikasi desktop Windows portabel berbasis **Go + Offline Web UI + `excelize/v2`
 
 ## Cara Menggunakan di Windows
 
-1. Unduh **`PKP-Generator.exe`** dari halaman **Releases** repository ini.
+1. Unduh **`PKP-Generator.exe`** langsung dari folder [`release/PKP-Generator.exe`](release/PKP-Generator.exe) (atau klik tombol **Download raw file**), atau melalui halaman **Releases** bila GitHub Actions diaktifkan.
 2. Letakkan di folder khusus, misalnya `D:\PKP-Generator\PKP-Generator.exe`.
 3. Klik dua kali **`PKP-Generator.exe`**. *(Jika muncul peringatan Windows SmartScreen untuk file `.exe` baru tanpa sertifikat komersial, klik **More info → Run anyway**.)*
 4. Data awal sudah berisi contoh **Desember 2026** (Albait Asfahani Ismail — Dokumentalis Hukum, nilai akhir `97.50 (Sangat Baik)`).

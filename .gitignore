@@ -1,6 +1,7 @@
-# Binary build artifacts (uploaded via GitHub Release)
+# Binary build artifacts
 dist/
 *.exe
+!release/PKP-Generator.exe
 pkp-test
 
 # User local runtime data & generated Excel reports

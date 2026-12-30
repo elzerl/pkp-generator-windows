@@ -43,9 +43,19 @@
 
       <div class="sidebar-footer">
         <div class="sidebar-meta">
-          <div class="meta-label">Periode Aktif</div>
+          <div class="sidebar-meta-row">
+            <span class="meta-label">Periode Aktif</span>
+            <span id="sidebar-version-badge" class="version-pill">v1.1.0</span>
+          </div>
           <div id="sidebar-active-period" class="meta-value">—</div>
+          <div class="sidebar-meta-sub">
+            <span id="sidebar-paper-pill" class="paper-pill">Folio (F4)</span>
+            <span id="sidebar-sync-status" class="sync-pill">● Tersimpan</span>
+          </div>
         </div>
+        <button id="btn-sidebar-check-update" class="btn-ghost-update" title="Periksa pembaruan aplikasi di GitHub">
+          🔄 Cek Update <span id="update-dot" class="notif-dot hidden"></span>
+        </button>
         <button id="btn-shutdown" class="btn-ghost-danger" title="Matikan server lokal dan tutup aplikasi">
           ⏻ Tutup Aplikasi
         </button>
@@ -54,6 +64,19 @@
 
     <!-- Main Workspace -->
     <main class="main">
+      <!-- Update Notification Banner -->
+      <div id="update-banner" class="update-banner hidden">
+        <div class="update-banner-left">
+          <div class="update-banner-title">🔔 Pembaruan Tersedia: <strong id="update-banner-ver">v—</strong></div>
+          <div id="update-banner-notes" class="update-banner-notes"></div>
+        </div>
+        <div class="btn-row">
+          <a id="update-banner-link" class="btn btn-outline btn-sm" href="https://github.com/elzerl/pkp-generator-windows/raw/main/release/PKP-Generator.exe" target="_blank" rel="noopener">Unduh Manual</a>
+          <button id="btn-banner-apply-update" class="btn btn-success btn-sm">⬇ Sinkronkan &amp; Update</button>
+          <button id="btn-banner-dismiss" class="btn-dismiss" title="Sembunyikan sementara">×</button>
+        </div>
+      </div>
+
       <!-- Top Bar -->
       <header class="topbar">
         <div class="topbar-left">
@@ -78,10 +101,11 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <h2>Pengaturan Periode &amp; Tanda Tangan</h2>
-              <p class="card-desc">Semua perubahan tersinkron otomatis ke 3 sheet Excel (`PCKA.SDMA`, `REKAP`, `PK`).</p>
+              <h2>Pengaturan Periode, Tanda Tangan &amp; Kertas Cetak</h2>
+              <p class="card-desc">Semua perubahan tersinkron otomatis ke 3 sheet Excel (<code>PCKA.SDMA</code>, <code>REKAP</code>, <code>PK</code>) dan tersimpan permanen.</p>
             </div>
             <div class="btn-row">
+              <button id="btn-sync-quick" class="btn btn-outline" title="Sinkronkan profil, penilai & kop SK ke bulan aktif">🔁 Sinkronkan Profil</button>
               <button id="btn-goto-ai" class="btn btn-accent">✨ Input Realisasi via AI</button>
               <button id="btn-save-report" class="btn btn-primary">Simpan Perubahan</button>
             </div>
@@ -96,12 +120,38 @@
               <input id="rep-tahun" type="number" min="2000" max="2100" />
             </label>
             <label class="field col-span-2">
-              <span>Tanggal &amp; Kota Tanda Tangan (`PCKA.SDMA` &amp; `REKAP`)</span>
+              <span>Tanggal &amp; Kota Tanda Tangan (<code>PCKA.SDMA</code> &amp; <code>REKAP</code>)</span>
               <div class="input-with-btn">
                 <input id="rep-tanggal-ttd" type="text" placeholder="Pagar Alam, 31 Desember 2026" />
                 <button id="btn-auto-date" class="btn btn-outline btn-sm" type="button">Otomatis</button>
               </div>
             </label>
+          </div>
+          <div class="print-bar mt-3">
+            <div class="print-bar-label">🖨️ Format Kertas Persisten (Berlaku ke 3 Sheet Excel):</div>
+            <div class="print-bar-controls">
+              <label class="field-inline">
+                <span>Kertas</span>
+                <select id="print-paper" class="select-compact">
+                  <option value="folio">Folio / F4 (215 × 330 mm)</option>
+                  <option value="a4">A4 (210 × 297 mm)</option>
+                </select>
+              </label>
+              <label class="field-inline">
+                <span>Orientasi</span>
+                <select id="print-orient" class="select-compact">
+                  <option value="landscape">Landscape (Mendatar)</option>
+                  <option value="portrait">Portrait (Tegak)</option>
+                </select>
+              </label>
+              <label class="field-inline">
+                <span>Skala</span>
+                <select id="print-fit" class="select-compact">
+                  <option value="fit_one_page">1 Halaman Penuh</option>
+                  <option value="fit_width">Lebar 1 Halaman</option>
+                </select>
+              </label>
+            </div>
           </div>
         </div>
 
@@ -311,6 +361,66 @@
               </thead>
               <tbody id="history-tbody"></tbody>
             </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Pembaruan Aplikasi &amp; Sinkronisasi GitHub</h2>
+              <p class="card-desc">Periksa versi terbaru di GitHub, unduh &amp; pasang otomatis (khusus Windows `.exe` dengan cek SHA-256), atau sinkronkan profil &amp; master ke seluruh laporan.</p>
+            </div>
+            <div class="btn-row">
+              <button id="btn-check-update" class="btn btn-outline">🔄 Cek Update Sekarang</button>
+              <button id="btn-apply-update-settings" class="btn btn-success hidden">⬇ Sinkronkan &amp; Update .exe</button>
+            </div>
+          </div>
+          <div class="status-grid">
+            <div class="status-box">
+              <div class="status-label">Versi Saat Ini</div>
+              <div id="upd-current-ver" class="status-value">v1.1.0</div>
+            </div>
+            <div class="status-box">
+              <div class="status-label">Status Pembaruan</div>
+              <div id="upd-status-text" class="status-value">Belum diperiksa</div>
+            </div>
+            <div class="status-box">
+              <div class="status-label">Terakhir Cek Update</div>
+              <div id="upd-last-checked" class="status-value">—</div>
+            </div>
+            <div class="status-box">
+              <div class="status-label">Terakhir Sinkronisasi Data</div>
+              <div id="upd-last-synced" class="status-value">—</div>
+            </div>
+          </div>
+          <div id="upd-changelog-box" class="alert-box info mt-3 hidden"></div>
+          <div class="form-grid-4 mt-3">
+            <label class="field">
+              <span>Pemilik Repo GitHub</span>
+              <input id="upd-owner" type="text" placeholder="elzerl" />
+            </label>
+            <label class="field">
+              <span>Nama Repo</span>
+              <input id="upd-repo" type="text" placeholder="pkp-generator-windows" />
+            </label>
+            <label class="field">
+              <span>Branch</span>
+              <input id="upd-branch" type="text" placeholder="main" />
+            </label>
+            <div class="field" style="justify-content:flex-end">
+              <label class="checkbox-label">
+                <input id="upd-autocheck" type="checkbox" />
+                <span>Cek otomatis saat aplikasi dibuka</span>
+              </label>
+            </div>
+          </div>
+          <div class="apply-bar mt-3">
+            <div class="btn-row">
+              <button id="btn-save-update-cfg" class="btn btn-primary btn-sm">Simpan Konfigurasi Update</button>
+              <button id="btn-sync-all-profile" class="btn btn-outline btn-sm">🔁 Sinkronkan Profil ke Semua Laporan</button>
+              <button id="btn-sync-all-master" class="btn btn-outline btn-sm">🗂️ Sinkronkan Profil &amp; Master ke Semua Laporan</button>
+            </div>
+            <span class="hint" id="cfg-print-summary">Format kertas aktif: Folio / F4 • Landscape • 1 Halaman Penuh</span>
           </div>
         </div>
 

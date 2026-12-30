@@ -59,6 +59,70 @@ func testDirWritable(dir string) bool {
 	return true
 }
 
+// DefaultPrintConfig mengembalikan pengaturan kertas default (Folio F4, Landscape, 1 Halaman Penuh).
+func DefaultPrintConfig() model.PrintConfig {
+	return model.PrintConfig{
+		PaperSize:   "folio",
+		Orientation: "landscape",
+		FitMode:     "fit_one_page",
+	}
+}
+
+// DefaultUpdateConfig mengembalikan pengaturan cek update GitHub default.
+func DefaultUpdateConfig() model.UpdateConfig {
+	return model.UpdateConfig{
+		RepoOwner:          "elzerl",
+		RepoName:           "pkp-generator-windows",
+		Branch:             "main",
+		AutoCheckOnStartup: true,
+	}
+}
+
+// NormalizePrintConfig menormalkan field PrintConfig agar selalu valid.
+func NormalizePrintConfig(cfg model.PrintConfig) model.PrintConfig {
+	switch strings.ToLower(strings.TrimSpace(cfg.PaperSize)) {
+	case "a4":
+		cfg.PaperSize = "a4"
+	default:
+		cfg.PaperSize = "folio"
+	}
+	switch strings.ToLower(strings.TrimSpace(cfg.Orientation)) {
+	case "portrait":
+		cfg.Orientation = "portrait"
+	default:
+		cfg.Orientation = "landscape"
+	}
+	switch strings.ToLower(strings.TrimSpace(cfg.FitMode)) {
+	case "fit_width":
+		cfg.FitMode = "fit_width"
+	default:
+		cfg.FitMode = "fit_one_page"
+	}
+	return cfg
+}
+
+// NormalizeUpdateConfig memastikan konfigurasi repository update valid tanpa menimpa pilihan AutoCheck user.
+func NormalizeUpdateConfig(cfg model.UpdateConfig) model.UpdateConfig {
+	if strings.TrimSpace(cfg.RepoOwner) == "" {
+		def := DefaultUpdateConfig()
+		def.LastCheckedAt = cfg.LastCheckedAt
+		def.LastSyncedAt = cfg.LastSyncedAt
+		return def
+	}
+	cfg.RepoOwner = strings.TrimSpace(cfg.RepoOwner)
+	if strings.TrimSpace(cfg.RepoName) == "" {
+		cfg.RepoName = "pkp-generator-windows"
+	} else {
+		cfg.RepoName = strings.TrimSpace(cfg.RepoName)
+	}
+	if strings.TrimSpace(cfg.Branch) == "" {
+		cfg.Branch = "main"
+	} else {
+		cfg.Branch = strings.TrimSpace(cfg.Branch)
+	}
+	return cfg
+}
+
 // DefaultAppData mengembalikan data awal yang sudah disesuaikan dengan file PKP Desember 2026 Albait.
 func DefaultAppData() model.AppData {
 	profile := model.PegawaiProfile{
@@ -188,7 +252,7 @@ func DefaultAppData() model.AppData {
 	}
 
 	return model.AppData{
-		Version:         1,
+		Version:         2,
 		Profile:         profile,
 		PejabatPenilai:  pejabat,
 		AtasanPenilai:   atasan,
@@ -201,6 +265,8 @@ func DefaultAppData() model.AppData {
 			APIKey:            "",
 			APIModel:          "gemini-2.5-flash",
 		},
+		PrintConfig:    DefaultPrintConfig(),
+		UpdateConfig:   DefaultUpdateConfig(),
 		Reports:        []model.MonthlyReport{decReport},
 		ActiveReportID: "2026-12",
 	}
@@ -223,6 +289,11 @@ func Open(baseDir string) (*Store, error) {
 		if err := json.Unmarshal(b, &d); err == nil && len(d.MasterIndikator) > 0 {
 			if strings.TrimSpace(d.PromptConfig.CustomSystemRules) == "" {
 				d.PromptConfig.CustomSystemRules = DefaultSystemRules
+			}
+			d.PrintConfig = NormalizePrintConfig(d.PrintConfig)
+			d.UpdateConfig = NormalizeUpdateConfig(d.UpdateConfig)
+			if d.Version < 2 {
+				d.Version = 2
 			}
 			s.data = d
 			return s, nil
@@ -527,6 +598,87 @@ func (s *Store) SetActiveReport(id string) error {
 	return errors.New("laporan tidak ditemukan")
 }
 
+// UpdatePrintConfig menyimpan preferensi ukuran kertas, orientasi, dan skala cetak secara persisten.
+func (s *Store) UpdatePrintConfig(cfg model.PrintConfig) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data.PrintConfig = NormalizePrintConfig(cfg)
+	return s.saveLocked()
+}
+
+// UpdateUpdateConfig menyimpan konfigurasi repo update GitHub dan opsi cek otomatis.
+func (s *Store) UpdateUpdateConfig(cfg model.UpdateConfig) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prevChecked := s.data.UpdateConfig.LastCheckedAt
+	prevSynced := s.data.UpdateConfig.LastSyncedAt
+	norm := NormalizeUpdateConfig(cfg)
+	if norm.LastCheckedAt == "" {
+		norm.LastCheckedAt = prevChecked
+	}
+	if norm.LastSyncedAt == "" {
+		norm.LastSyncedAt = prevSynced
+	}
+	s.data.UpdateConfig = norm
+	return s.saveLocked()
+}
+
+// MarkUpdateChecked menyimpan timestamp pengecekan pembaruan terakhir.
+func (s *Store) MarkUpdateChecked(checkedAt string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data.UpdateConfig.LastCheckedAt = checkedAt
+	return s.saveLocked()
+}
+
+// SyncMasterAndProfileToReports menyinkronkan profil, pejabat penilai, atasan, kop SK,
+// dan opsional template Master Indikator/Kegiatan (tanpa menghapus realisasi yang sudah diisi).
+func (s *Store) SyncMasterAndProfileToReports(scope string, includeMasterKegiatan bool) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	scope = strings.ToLower(strings.TrimSpace(scope))
+	if scope == "" {
+		scope = "active"
+	}
+	count := 0
+	now := time.Now().Format(time.RFC3339)
+	for i := range s.data.Reports {
+		if scope == "active" && s.data.Reports[i].ID != s.data.ActiveReportID {
+			continue
+		}
+		s.data.Reports[i].Pegawai = s.data.Profile
+		s.data.Reports[i].PejabatPenilai = s.data.PejabatPenilai
+		s.data.Reports[i].AtasanPenilai = s.data.AtasanPenilai
+		s.data.Reports[i].SKHeader = s.data.SKHeader
+		if includeMasterKegiatan {
+			oldReal := map[string]struct{ r, ak float64 }{}
+			for _, ind := range s.data.Reports[i].Indikator {
+				for _, k := range ind.Kegiatan {
+					oldReal[strings.ToUpper(k.Kode)] = struct{ r, ak float64 }{k.Realisasi, k.AKRealisasi}
+				}
+			}
+			merged := calc.CloneIndikatorSlice(s.data.MasterIndikator)
+			for ii := range merged {
+				for ik := range merged[ii].Kegiatan {
+					key := strings.ToUpper(merged[ii].Kegiatan[ik].Kode)
+					if prev, ok := oldReal[key]; ok {
+						merged[ii].Kegiatan[ik].Realisasi = prev.r
+						merged[ii].Kegiatan[ik].AKRealisasi = prev.ak
+					}
+				}
+			}
+			s.data.Reports[i].Indikator = merged
+		}
+		s.data.Reports[i].UpdatedAt = now
+		count++
+	}
+	s.data.UpdateConfig.LastSyncedAt = now
+	if err := s.saveLocked(); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
 // Restore mengganti seluruh database dari payload backup JSON.
 func (s *Store) Restore(d model.AppData) error {
 	if len(d.Reports) == 0 && len(d.MasterIndikator) == 0 {
@@ -534,6 +686,11 @@ func (s *Store) Restore(d model.AppData) error {
 	}
 	if strings.TrimSpace(d.PromptConfig.CustomSystemRules) == "" {
 		d.PromptConfig.CustomSystemRules = DefaultSystemRules
+	}
+	d.PrintConfig = NormalizePrintConfig(d.PrintConfig)
+	d.UpdateConfig = NormalizeUpdateConfig(d.UpdateConfig)
+	if d.Version < 2 {
+		d.Version = 2
 	}
 	if d.ActiveReportID == "" && len(d.Reports) > 0 {
 		d.ActiveReportID = d.Reports[0].ID

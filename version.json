@@ -1,0 +1,13 @@
+{
+  "version": "1.1.0",
+  "released_at": "2026-12-30",
+  "download_url": "https://github.com/elzerl/pkp-generator-windows/raw/main/release/PKP-Generator.exe",
+  "sha256": "8c9bf24f00e8ab9cb6ceb0a3cda9598538b4d3e50d841656c0b36d995bce9e3a",
+  "changelog": [
+    "Notifikasi update otomatis dari GitHub (cek versi saat dibuka + tombol Cek Update & badge notifikasi).",
+    "Sinkronisasi & update 1-klik ke Windows .exe terbaru dengan verifikasi SHA-256 & header PE (data pkp_data.json tetap aman).",
+    "Pengaturan ukuran kertas persisten: Folio / F4 (215×330 mm) atau A4 (210×297 mm), Orientasi (Landscape/Portrait), dan Skala Cetak (1 Halaman Penuh / Lebar 1 Halaman).",
+    "Template Excel 3 sheet (PCKA.SDMA, REKAP, PK) dirapikan: font Arial Narrow konsisten, indentasi rapi, border ganda tepat di bawah baris nomor kolom, tanggal bulan format Indonesia, catatan kaki ter-merge penuh, tanda tangan tebal bergaris bawah, dan perbaikan label PK!A3:B3.",
+    "Tombol Sinkronkan Profil & Template Master ke bulan aktif atau seluruh laporan."
+  ]
+}

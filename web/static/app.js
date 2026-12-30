@@ -150,6 +150,16 @@
     });
     const active = getActiveReport();
     $("sidebar-active-period").textContent = active ? `${MONTHS[active.bulan]} ${active.tahun}` : "—";
+    const ver = state.app_version || "1.1.0";
+    $("sidebar-version-badge").textContent = `v${ver}`;
+    $("upd-current-ver").textContent = `v${ver}`;
+    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_one_page" };
+    const paperLbl = pc.paper_size === "a4" ? "A4" : "Folio (F4)";
+    const orientLbl = pc.orientation === "portrait" ? "Portrait" : "Landscape";
+    const fitLbl = pc.fit_mode === "fit_width" ? "Lebar 1 Halaman" : "1 Halaman Penuh";
+    $("sidebar-paper-pill").textContent = paperLbl;
+    const sumEl = $("cfg-print-summary");
+    if (sumEl) sumEl.textContent = `Format kertas aktif: ${paperLbl} • ${orientLbl} • ${fitLbl}`;
   }
 
   function renderKPIs() {
@@ -180,6 +190,10 @@
     $("rep-bulan").value = draftReport.bulan;
     $("rep-tahun").value = draftReport.tahun;
     $("rep-tanggal-ttd").value = draftReport.tanggal_ttd || "";
+    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_one_page" };
+    $("print-paper").value = pc.paper_size || "folio";
+    $("print-orient").value = pc.orientation || "landscape";
+    $("print-fit").value = pc.fit_mode || "fit_one_page";
     renderKPIs();
 
     const calc = calcLive(draftReport);
@@ -557,6 +571,107 @@
     $("cfg-model").value = cfg.api_model || "";
     $("cfg-apikey").value = cfg.api_key || "";
     $("cfg-endpoint").value = cfg.api_endpoint || "";
+
+    const ucfg = state.data.update_config || {};
+    $("upd-owner").value = ucfg.repo_owner || "elzerl";
+    $("upd-repo").value = ucfg.repo_name || "pkp-generator-windows";
+    $("upd-branch").value = ucfg.branch || "main";
+    $("upd-autocheck").checked = ucfg.auto_check_on_startup !== false;
+    $("upd-last-checked").textContent = formatTimestamp(ucfg.last_checked_at);
+    $("upd-last-synced").textContent = formatTimestamp(ucfg.last_synced_at);
+  }
+
+  function formatTimestamp(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  async function savePrintConfig() {
+    const body = {
+      paper_size: $("print-paper").value,
+      orientation: $("print-orient").value,
+      fit_mode: $("print-fit").value,
+    };
+    try {
+      const res = await api("/api/print-config", { method: "PUT", body: JSON.stringify(body) });
+      applyState(res);
+      const lbl = body.paper_size === "a4" ? "A4" : "Folio / F4";
+      toast(`Format kertas ${lbl} disimpan secara persisten.`, "success");
+    } catch (e) {
+      toast("Gagal menyimpan format kertas: " + e.message, "error");
+    }
+  }
+
+  async function syncReports(scope, includeMasterKegiatan) {
+    try {
+      const res = await api("/api/sync", {
+        method: "POST",
+        body: JSON.stringify({ scope, include_master_kegiatan: includeMasterKegiatan }),
+      });
+      applyState(res);
+      toast(`Sinkronisasi selesai (${res.synced_count || 0} laporan diperbarui).`, "success");
+    } catch (e) {
+      toast("Gagal menyinkronkan: " + e.message, "error");
+    }
+  }
+
+  let latestUpdateResult = null;
+  async function checkForUpdates(silent = false) {
+    if (!silent) $("upd-status-text").textContent = "Memeriksa...";
+    try {
+      const res = await api("/api/update/check");
+      latestUpdateResult = res;
+      $("upd-last-checked").textContent = formatTimestamp(res.checked_at);
+      if (state && state.data && state.data.update_config) {
+        state.data.update_config.last_checked_at = res.checked_at;
+      }
+
+      const notesHtml = (res.changelog || []).map((c) => `• ${esc(c)}`).join("<br>");
+      if (res.update_available) {
+        $("upd-status-text").textContent = `Tersedia v${res.latest_version}!`;
+        $("upd-status-text").style.color = "#b45309";
+        $("update-dot").classList.remove("hidden");
+        $("update-banner").classList.remove("hidden");
+        $("update-banner-ver").textContent = `v${res.latest_version}`;
+        $("update-banner-notes").innerHTML = (res.changelog || []).slice(0, 2).map(esc).join(" • ") || "Versi baru siap diunduh dan disinkronkan.";
+        if (res.download_url) $("update-banner-link").href = res.download_url;
+        $("btn-apply-update-settings").classList.remove("hidden");
+        $("upd-changelog-box").classList.remove("hidden");
+        $("upd-changelog-box").innerHTML = `<strong>Pembaruan v${esc(res.latest_version)} (${esc(res.released_at || "-")})</strong><br>${notesHtml}`;
+        toast(`🔔 Update tersedia: v${res.latest_version}! Klik "Sinkronkan & Update".`, "success");
+      } else {
+        $("upd-status-text").textContent = `Sudah terbaru (v${res.current_version})`;
+        $("upd-status-text").style.color = "#059669";
+        $("update-dot").classList.add("hidden");
+        $("update-banner").classList.add("hidden");
+        $("btn-apply-update-settings").classList.add("hidden");
+        $("upd-changelog-box").classList.add("hidden");
+        if (!silent) toast(`Aplikasi sudah menggunakan versi terbaru (v${res.current_version}).`, "success");
+      }
+    } catch (e) {
+      $("upd-status-text").textContent = "Offline / gagal cek";
+      $("upd-status-text").style.color = "#64748b";
+      if (!silent) toast("Gagal mengecek pembaruan: " + e.message, "error");
+    }
+  }
+
+  async function applyAppUpdate() {
+    const verLabel = latestUpdateResult ? `v${latestUpdateResult.latest_version}` : "terbaru";
+    if (!confirm(`Unduh, verifikasi SHA-256, dan pasang PKP Generator ${verLabel}?\n\nData lokal Anda (pkp_data.json) tetap aman dan tidak akan terhapus.`)) return;
+    const btns = [$("btn-banner-apply-update"), $("btn-apply-update-settings")].filter(Boolean);
+    btns.forEach((b) => { b.disabled = true; b.textContent = "⏳ Mengunduh..."; });
+    try {
+      const res = await api("/api/update/apply", { method: "POST" });
+      toast(res.message || "Pembaruan selesai!", "success");
+      $("update-banner").classList.add("hidden");
+      $("upd-status-text").textContent = `Diperbarui ke v${res.version}`;
+    } catch (e) {
+      toast("Gagal memperbarui: " + e.message, "error");
+    } finally {
+      btns.forEach((b) => { b.disabled = false; b.textContent = "⬇ Sinkronkan & Update"; });
+    }
   }
 
   async function refreshPromptMaster() {
@@ -922,6 +1037,43 @@
       }
     });
 
+    // Persistent Print Setup (auto-save)
+    ["print-paper", "print-orient", "print-fit"].forEach((id) => {
+      $(id).addEventListener("change", savePrintConfig);
+    });
+
+    // Quick & Full Sync
+    $("btn-sync-quick").addEventListener("click", () => syncReports("active", false));
+    $("btn-sync-all-profile").addEventListener("click", () => syncReports("all", false));
+    $("btn-sync-all-master").addEventListener("click", () => {
+      if (!confirm("Sinkronkan Profil, Penilai, Kop SK, serta Template Master Kegiatan ke SEMUA laporan? (Angka realisasi dengan kode sama tetap dipertahankan.)")) return;
+      syncReports("all", true);
+    });
+
+    // Update Notification & GitHub Sync
+    $("btn-sidebar-check-update").addEventListener("click", () => checkForUpdates(false));
+    $("btn-check-update").addEventListener("click", () => checkForUpdates(false));
+    $("btn-banner-apply-update").addEventListener("click", applyAppUpdate);
+    $("btn-apply-update-settings").addEventListener("click", applyAppUpdate);
+    $("btn-banner-dismiss").addEventListener("click", () => $("update-banner").classList.add("hidden"));
+    $("btn-save-update-cfg").addEventListener("click", async () => {
+      try {
+        const res = await api("/api/update-config", {
+          method: "PUT",
+          body: JSON.stringify({
+            repo_owner: $("upd-owner").value.trim(),
+            repo_name: $("upd-repo").value.trim(),
+            branch: $("upd-branch").value.trim(),
+            auto_check_on_startup: $("upd-autocheck").checked,
+          }),
+        });
+        applyState(res);
+        toast("Konfigurasi pembaruan GitHub disimpan!", "success");
+      } catch (e) {
+        toast("Gagal menyimpan konfigurasi update: " + e.message, "error");
+      }
+    });
+
     // Shutdown
     $("btn-shutdown").addEventListener("click", async () => {
       if (!confirm("Tutup aplikasi PKP Generator?")) return;
@@ -937,6 +1089,10 @@
     try {
       const res = await api("/api/state");
       applyState(res);
+      const ucfg = res.data && res.data.update_config;
+      if (ucfg && ucfg.auto_check_on_startup) {
+        setTimeout(() => checkForUpdates(true), 700);
+      }
     } catch (e) {
       toast("Gagal memuat data awal: " + e.message, "error");
     }

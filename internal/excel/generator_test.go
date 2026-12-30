@@ -10,11 +10,12 @@ import (
 	"pkp-generator/internal/store"
 )
 
-func TestGenerateWorkbookAlbaitDesember2026(t *testing.T) {
+func TestGenerateWorkbookAlbaitDesember2026Folio(t *testing.T) {
 	data := store.DefaultAppData()
 	rep := data.Reports[0]
+	cfg := model.PrintConfig{PaperSize: "folio", Orientation: "landscape", FitMode: "fit_one_page"}
 
-	f, err := GenerateWorkbook(rep)
+	f, err := GenerateWorkbook(rep, cfg)
 	if err != nil {
 		t.Fatalf("GenerateWorkbook failed: %v", err)
 	}
@@ -26,7 +27,28 @@ func TestGenerateWorkbookAlbaitDesember2026(t *testing.T) {
 		t.Fatalf("unexpected sheet list: %v", sheets)
 	}
 
-	// Verifikasi nilai rumus PCKA.SDMA
+	// Verifikasi FitToPage & PaperSize = 14 (Folio/F4) pada ketiga sheet
+	for _, sh := range sheets {
+		props, err := f.GetSheetProps(sh)
+		if err != nil {
+			t.Fatalf("GetSheetProps(%s) error: %v", sh, err)
+		}
+		if props.FitToPage == nil || !*props.FitToPage {
+			t.Fatalf("%s expected FitToPage=true", sh)
+		}
+		layout, err := f.GetPageLayout(sh)
+		if err != nil {
+			t.Fatalf("GetPageLayout(%s) error: %v", sh, err)
+		}
+		if layout.Size == nil || *layout.Size != 14 {
+			t.Fatalf("%s expected Folio paperSize=14, got %v", sh, layout.Size)
+		}
+		if layout.FitToWidth == nil || *layout.FitToWidth != 1 || layout.FitToHeight == nil || *layout.FitToHeight != 1 {
+			t.Fatalf("%s expected FitToWidth=1 FitToHeight=1, got %v / %v", sh, layout.FitToWidth, layout.FitToHeight)
+		}
+	}
+
+	// Verifikasi nilai rumus PCKA.SDMA & REKAP
 	checkFloat := func(sheet, cell string, want float64) {
 		valStr, err := f.CalcCellValue(sheet, cell)
 		if err != nil {
@@ -43,15 +65,11 @@ func TestGenerateWorkbookAlbaitDesember2026(t *testing.T) {
 
 	checkFloat("PCKA.SDMA", "M18", 86.67)
 	checkFloat("PCKA.SDMA", "M26", 108.33)
-	checkFloat("PCKA.SDMA", "M32", 97.5)
+	// Baris 27 = spacer 8pt, baris 28 banner, 29-30 header, 31-32 data, 33 final, 34 predikat
+	checkFloat("PCKA.SDMA", "M33", 97.5)
 	checkFloat("REKAP", "G10", 97.5)
 
-	// Verifikasi rumus predikat & cross-sheet
-	predFormula, _ := f.GetCellFormula("PCKA.SDMA", "M33")
-	if !strings.Contains(predFormula, "(Sangat Baik)") {
-		t.Fatalf("unexpected predikat formula: %q", predFormula)
-	}
-	predVal, err := f.CalcCellValue("PCKA.SDMA", "M33")
+	predVal, err := f.CalcCellValue("PCKA.SDMA", "M34")
 	if err != nil {
 		t.Fatalf("CalcCellValue predikat error: %v", err)
 	}
@@ -68,10 +86,16 @@ func TestGenerateWorkbookAlbaitDesember2026(t *testing.T) {
 		t.Fatalf("expected REKAP!H10='Sangat Baik', got %q", h10Val)
 	}
 
-	// Pastikan A18 punya label NILAI CAPAIAN KINERJA
-	a18, _ := f.GetCellValue("PCKA.SDMA", "A18")
-	if a18 != "NILAI CAPAIAN KINERJA" {
-		t.Fatalf("expected A18='NILAI CAPAIAN KINERJA', got %q", a18)
+	// Pastikan PK!A3 di-merge ke B3 agar "Pangkat/Gol.Ruang" tidak terpotong
+	merges, _ := f.GetMergeCells("PK")
+	foundA3B3 := false
+	for _, mc := range merges {
+		if mc.GetStartAxis() == "A3" && mc.GetEndAxis() == "B3" {
+			foundA3B3 = true
+		}
+	}
+	if !foundA3B3 {
+		t.Fatalf("expected PK!A3:B3 merge for Pangkat/Gol.Ruang label")
 	}
 
 	// Pastikan catatan kaki tidak duplikat (hanya 1 "Catatan :")
@@ -91,17 +115,16 @@ func TestGenerateWorkbookAlbaitDesember2026(t *testing.T) {
 	// Pastikan Print Area ketiga sheet ada
 	defined := f.GetDefinedName()
 	if len(defined) < 3 {
-		t.Fatalf("expected 3 print area defined names, got %d (%+v)", len(defined), defined)
+		t.Fatalf("expected 3 print area defined names, got %d", len(defined))
 	}
 }
 
-func TestGenerateWorkbookTargetZeroAndDynamicIndicators(t *testing.T) {
+func TestGenerateWorkbookA4AndTargetZeroAndDynamicIndicators(t *testing.T) {
 	data := store.DefaultAppData()
 	rep := data.Reports[0]
 	rep.Bulan = 1
 	rep.Tahun = 2027
 	rep.ID = "2027-01"
-	// Set target 0 pada K1 dan tambah indikator ke-3
 	rep.Indikator[0].Kegiatan[0].Target = 0
 	rep.Indikator[0].Kegiatan[0].Realisasi = 5
 	rep.Indikator = append(rep.Indikator, model.Indikator{
@@ -115,11 +138,29 @@ func TestGenerateWorkbookTargetZeroAndDynamicIndicators(t *testing.T) {
 		},
 	})
 
-	f, err := GenerateWorkbook(rep)
+	cfg := model.PrintConfig{PaperSize: "a4", Orientation: "portrait", FitMode: "fit_width"}
+	f, err := GenerateWorkbook(rep, cfg)
 	if err != nil {
 		t.Fatalf("GenerateWorkbook failed: %v", err)
 	}
 	defer func() { _ = f.Close() }()
+
+	// Verifikasi A4 (9) + Portrait + FitToWidth=1 FitToHeight=0
+	for _, sh := range f.GetSheetList() {
+		layout, err := f.GetPageLayout(sh)
+		if err != nil {
+			t.Fatalf("GetPageLayout(%s) error: %v", sh, err)
+		}
+		if layout.Size == nil || *layout.Size != 9 {
+			t.Fatalf("%s expected A4 paperSize=9, got %v", sh, layout.Size)
+		}
+		if layout.Orientation == nil || *layout.Orientation != "portrait" {
+			t.Fatalf("%s expected portrait orientation, got %v", sh, layout.Orientation)
+		}
+		if layout.FitToWidth == nil || *layout.FitToWidth != 1 || layout.FitToHeight == nil || *layout.FitToHeight != 0 {
+			t.Fatalf("%s expected FitToWidth=1 FitToHeight=0, got %v / %v", sh, layout.FitToWidth, layout.FitToHeight)
+		}
+	}
 
 	// Pastikan rumus K1 di L15 memakai IFERROR dan evaluasi = 0
 	l15Formula, _ := f.GetCellFormula("PCKA.SDMA", "L15")
@@ -133,6 +174,7 @@ func TestGenerateWorkbookTargetZeroAndDynamicIndicators(t *testing.T) {
 	if l15Val != "0" && l15Val != "0.00" {
 		t.Fatalf("expected 0/0.00 from IFERROR, got %q", l15Val)
 	}
+
 	// Pastikan header rekap memuat kata "TIGA"
 	foundTiga := false
 	rows, _ := f.GetRows("PCKA.SDMA")

@@ -85,6 +85,45 @@ type PromptConfig struct {
 	APIModel          string `json:"api_model"`
 }
 
+// PrintConfig menyimpan preferensi ukuran kertas dan tata letak cetak Excel secara persisten.
+type PrintConfig struct {
+	PaperSize   string `json:"paper_size"`  // "folio" | "a4"
+	Orientation string `json:"orientation"` // "landscape" | "portrait"
+	FitMode     string `json:"fit_mode"`    // "fit_one_page" | "fit_width"
+}
+
+// UpdateConfig menyimpan pengaturan notifikasi pembaruan dan sinkronisasi GitHub.
+type UpdateConfig struct {
+	RepoOwner          string `json:"repo_owner"`
+	RepoName           string `json:"repo_name"`
+	Branch             string `json:"branch"`
+	AutoCheckOnStartup bool   `json:"auto_check_on_startup"`
+	LastCheckedAt      string `json:"last_checked_at"`
+	LastSyncedAt       string `json:"last_synced_at"`
+}
+
+// UpdateManifest merepresentasikan file version.json di repository GitHub.
+type UpdateManifest struct {
+	Version     string   `json:"version"`
+	ReleasedAt  string   `json:"released_at"`
+	DownloadURL string   `json:"download_url"`
+	SHA256      string   `json:"sha256"`
+	Changelog   []string `json:"changelog"`
+}
+
+// UpdateCheckResult adalah hasil pengecekan pembaruan ke GitHub.
+type UpdateCheckResult struct {
+	CurrentVersion  string   `json:"current_version"`
+	LatestVersion   string   `json:"latest_version"`
+	UpdateAvailable bool     `json:"update_available"`
+	DownloadURL     string   `json:"download_url"`
+	ReleasedAt      string   `json:"released_at"`
+	SHA256          string   `json:"sha256"`
+	Changelog       []string `json:"changelog"`
+	CheckedAt       string   `json:"checked_at"`
+	Source          string   `json:"source"`
+}
+
 // AppData adalah struktur database JSON portabel lokal aplikasi.
 type AppData struct {
 	Version         int             `json:"version"`
@@ -94,6 +133,8 @@ type AppData struct {
 	SKHeader        SKHeader        `json:"sk_header"`
 	MasterIndikator []Indikator     `json:"master_indikator"`
 	PromptConfig    PromptConfig    `json:"prompt_config"`
+	PrintConfig     PrintConfig     `json:"print_config"`
+	UpdateConfig    UpdateConfig    `json:"update_config"`
 	Reports         []MonthlyReport `json:"reports"`
 	ActiveReportID  string          `json:"active_report_id"`
 }

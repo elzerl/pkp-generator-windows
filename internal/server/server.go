@@ -14,6 +14,7 @@ import (
 	"pkp-generator/internal/model"
 	"pkp-generator/internal/prompt"
 	"pkp-generator/internal/store"
+	"pkp-generator/internal/updater"
 	"pkp-generator/web"
 )
 
@@ -44,6 +45,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/state", s.handleGetState)
 	s.mux.HandleFunc("PUT /api/profile", s.handleUpdateProfile)
 	s.mux.HandleFunc("PUT /api/master", s.handleUpdateMaster)
+	s.mux.HandleFunc("PUT /api/print-config", s.handleUpdatePrintConfig)
+	s.mux.HandleFunc("PUT /api/update-config", s.handleUpdateUpdateConfig)
+	s.mux.HandleFunc("GET /api/update/check", s.handleCheckUpdate)
+	s.mux.HandleFunc("POST /api/update/apply", s.handleApplyUpdate)
+	s.mux.HandleFunc("POST /api/sync", s.handleSync)
 	s.mux.HandleFunc("POST /api/reports", s.handleCreateReport)
 	s.mux.HandleFunc("POST /api/reports/active", s.handleSetActiveReport)
 	s.mux.HandleFunc("PUT /api/reports/{id}", s.handleUpdateReport)
@@ -88,17 +94,18 @@ func (s *Server) buildStatePayload() map[string]any {
 		summaries[rep.ID] = calc.EvaluateReport(rep)
 	}
 	return map[string]any{
-		"data":       data,
-		"summaries":  summaries,
-		"data_path":  s.store.DataPath(),
-		"output_dir": s.store.OutputDir(),
+		"app_version": updater.CurrentVersion,
+		"data":        data,
+		"summaries":   summaries,
+		"data_path":   s.store.DataPath(),
+		"output_dir":  s.store.OutputDir(),
 	}
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{
 		"app":     "pkp-generator",
-		"version": "1.0.0",
+		"version": updater.CurrentVersion,
 		"status":  "ok",
 	})
 }
@@ -369,6 +376,93 @@ func (s *Server) handleAIDirect(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleUpdatePrintConfig(w http.ResponseWriter, r *http.Request) {
+	var cfg model.PrintConfig
+	if err := decodeJSON(r, &cfg); err != nil {
+		writeErr(w, http.StatusBadRequest, "Format pengaturan kertas tidak valid: "+err.Error())
+		return
+	}
+	if err := s.store.UpdatePrintConfig(cfg); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.buildStatePayload())
+}
+
+func (s *Server) handleUpdateUpdateConfig(w http.ResponseWriter, r *http.Request) {
+	var cfg model.UpdateConfig
+	if err := decodeJSON(r, &cfg); err != nil {
+		writeErr(w, http.StatusBadRequest, "Format pengaturan pembaruan tidak valid: "+err.Error())
+		return
+	}
+	if err := s.store.UpdateUpdateConfig(cfg); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.buildStatePayload())
+}
+
+func (s *Server) handleCheckUpdate(w http.ResponseWriter, r *http.Request) {
+	data := s.store.Snapshot()
+	res, err := updater.CheckUpdate(r.Context(), data.UpdateConfig)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	_ = s.store.MarkUpdateChecked(res.CheckedAt)
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleApplyUpdate(w http.ResponseWriter, r *http.Request) {
+	data := s.store.Snapshot()
+	checkRes, err := updater.CheckUpdate(r.Context(), data.UpdateConfig)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	_ = s.store.MarkUpdateChecked(checkRes.CheckedAt)
+	if checkRes.DownloadURL == "" {
+		writeErr(w, http.StatusBadRequest, "version.json tidak mencantumkan URL unduhan executable.")
+		return
+	}
+	manifest := model.UpdateManifest{
+		Version:     checkRes.LatestVersion,
+		ReleasedAt:  checkRes.ReleasedAt,
+		DownloadURL: checkRes.DownloadURL,
+		SHA256:      checkRes.SHA256,
+		Changelog:   checkRes.Changelog,
+	}
+	msg, err := updater.ApplyUpdate(r.Context(), manifest, s.store.OutputDir(), s.onShutdown)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":  "updated",
+		"version": manifest.Version,
+		"message": msg,
+	})
+}
+
+func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Scope                 string `json:"scope"`
+		IncludeMasterKegiatan bool   `json:"include_master_kegiatan"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "Format permintaan sinkronisasi tidak valid: "+err.Error())
+		return
+	}
+	count, err := s.store.SyncMasterAndProfileToReports(req.Scope, req.IncludeMasterKegiatan)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	payload := s.buildStatePayload()
+	payload["synced_count"] = count
+	writeJSON(w, http.StatusOK, payload)
+}
+
 func (s *Server) handleDownloadExcel(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	rep, ok := s.store.GetReport(id)
@@ -376,7 +470,8 @@ func (s *Server) handleDownloadExcel(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "Laporan tidak ditemukan")
 		return
 	}
-	raw, err := excel.GenerateBytes(rep)
+	printCfg := s.store.Snapshot().PrintConfig
+	raw, err := excel.GenerateBytes(rep, printCfg)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "Gagal membuat Excel: "+err.Error())
 		return
@@ -396,7 +491,8 @@ func (s *Server) handleSaveExcel(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "Laporan tidak ditemukan")
 		return
 	}
-	raw, err := excel.GenerateBytes(rep)
+	printCfg := s.store.Snapshot().PrintConfig
+	raw, err := excel.GenerateBytes(rep, printCfg)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "Gagal membuat Excel: "+err.Error())
 		return

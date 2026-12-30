@@ -15,6 +15,7 @@ import (
 
 	"pkp-generator/internal/server"
 	"pkp-generator/internal/store"
+	"pkp-generator/internal/updater"
 )
 
 const preferredAddr = "127.0.0.1:18420"
@@ -39,6 +40,7 @@ func isExistingInstance(url string) bool {
 }
 
 func main() {
+	updater.CleanupOldBinary()
 	noBrowser := flag.Bool("no-browser", false, "Jalankan server tanpa membuka jendela browser/app")
 	dataDirFlag := flag.String("data-dir", "", "Direktori penyimpanan pkp_data.json dan Output_Laporan")
 	flag.Parse()

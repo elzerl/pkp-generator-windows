@@ -1,0 +1,17 @@
+# Binary build artifacts (uploaded via GitHub Release)
+dist/
+*.exe
+pkp-test
+
+# User local runtime data & generated Excel reports
+pkp_data.json
+pkp_data.json.tmp
+Output_Laporan/
+*.XLSX
+*.xlsx
+
+# OS / IDE junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

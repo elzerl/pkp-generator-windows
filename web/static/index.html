@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PKP Generator — Pengadilan Negeri Pagar Alam</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">PKP</div>
+        <div class="brand-text">
+          <div class="brand-title">PKP Generator</div>
+          <div class="brand-sub">PN Pagar Alam Kelas II</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-tab="laporan">
+          <span class="nav-icon">📊</span>
+          <span>Laporan Bulanan</span>
+        </button>
+        <button class="nav-item" data-tab="ai">
+          <span class="nav-icon">✨</span>
+          <span>Prompt Master AI</span>
+        </button>
+        <button class="nav-item" data-tab="master">
+          <span class="nav-icon">🗂️</span>
+          <span>Kegiatan &amp; Indikator</span>
+        </button>
+        <button class="nav-item" data-tab="profil">
+          <span class="nav-icon">👤</span>
+          <span>Profil &amp; PK Tahunan</span>
+        </button>
+        <button class="nav-item" data-tab="riwayat">
+          <span class="nav-icon">⚙️</span>
+          <span>Riwayat &amp; Pengaturan</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-meta">
+          <div class="meta-label">Periode Aktif</div>
+          <div id="sidebar-active-period" class="meta-value">—</div>
+        </div>
+        <button id="btn-shutdown" class="btn-ghost-danger" title="Matikan server lokal dan tutup aplikasi">
+          ⏻ Tutup Aplikasi
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="page-title">Laporan Bulanan</h1>
+          <p id="page-subtitle">Otomatisasi 3 sheet resmi (PCKA.SDMA, REKAP, PK) dengan rumus Excel aktif</p>
+        </div>
+        <div class="topbar-actions">
+          <select id="report-selector" class="select-compact" title="Pilih bulan laporan"></select>
+          <button id="btn-new-month" class="btn btn-outline">+ Bulan Baru</button>
+          <button id="btn-save-output" class="btn btn-outline">Simpan ke Output</button>
+          <button id="btn-download-excel" class="btn btn-primary">⬇ Download Excel (.xlsx)</button>
+        </div>
+      </header>
+
+      <!-- Toast container -->
+      <div id="toast-container" class="toast-container"></div>
+
+      <!-- TAB 1: LAPORAN BULANAN -->
+      <section id="tab-laporan" class="tab-panel active">
+        <div id="kpi-grid" class="kpi-grid"></div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Pengaturan Periode &amp; Tanda Tangan</h2>
+              <p class="card-desc">Semua perubahan tersinkron otomatis ke 3 sheet Excel (`PCKA.SDMA`, `REKAP`, `PK`).</p>
+            </div>
+            <div class="btn-row">
+              <button id="btn-goto-ai" class="btn btn-accent">✨ Input Realisasi via AI</button>
+              <button id="btn-save-report" class="btn btn-primary">Simpan Perubahan</button>
+            </div>
+          </div>
+          <div class="form-grid-4">
+            <label class="field">
+              <span>Bulan</span>
+              <select id="rep-bulan"></select>
+            </label>
+            <label class="field">
+              <span>Tahun</span>
+              <input id="rep-tahun" type="number" min="2000" max="2100" />
+            </label>
+            <label class="field col-span-2">
+              <span>Tanggal &amp; Kota Tanda Tangan (`PCKA.SDMA` &amp; `REKAP`)</span>
+              <div class="input-with-btn">
+                <input id="rep-tanggal-ttd" type="text" placeholder="Pagar Alam, 31 Desember 2026" />
+                <button id="btn-auto-date" class="btn btn-outline btn-sm" type="button">Otomatis</button>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div id="report-indicators-container"></div>
+
+        <div class="card footer-action-card">
+          <div>
+            <strong>Tips:</strong> Nilai KUAL/MUTU Realisasi dihitung otomatis dengan rumus <code>IFERROR(Realisasi / Target × 100, 0)</code> sehingga bebas error <code>#DIV/0!</code>.
+          </div>
+          <div class="btn-row">
+            <button id="btn-save-report-bottom" class="btn btn-primary">Simpan Perubahan</button>
+            <button id="btn-download-excel-bottom" class="btn btn-success">⬇ Generate &amp; Download Excel</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: PROMPT MASTER AI -->
+      <section id="tab-ai" class="tab-panel">
+        <div class="card hero-card">
+          <div class="card-header">
+            <div>
+              <h2>Jembatan Prompt Master AI (Tanpa Wajib API Key)</h2>
+              <p class="card-desc">Tulis catatan bebas → salin Prompt Master ke ChatGPT / Gemini / Claude → tempel JSON hasilnya di sini → preview diff → terapkan ke laporan.</p>
+            </div>
+            <span class="pill pill-info">Mode Aman: Preview Sebelum Ubah Data</span>
+          </div>
+
+          <div class="ai-steps-grid">
+            <!-- Step 1 -->
+            <div class="ai-box">
+              <div class="step-badge">Langkah 1 — Tulis Catatan / Perintah</div>
+              <textarea id="ai-user-note" rows="5" placeholder="Contoh: Laporan Januari 2027. Penggeledahan 3, penyitaan 14, perpanjangan penahanan 10, pidana biasa 12, pidana anak 1, lantas 125. Ubah target lalu lintas menjadi 100 dokumen."></textarea>
+              <div class="quick-chips">
+                <button class="chip" data-example="realisasi">Contoh Input Realisasi</button>
+                <button class="chip" data-example="ubah">Contoh Ubah Kegiatan</button>
+                <button class="chip" data-example="tambah">Contoh Tambah Kegiatan</button>
+                <button class="chip" data-example="kosong">Kosongkan</button>
+              </div>
+              <div class="btn-row mt-2">
+                <button id="btn-build-prompt" class="btn btn-outline">🔄 Perbarui Prompt Master</button>
+                <button id="btn-send-direct-ai" class="btn btn-accent">⚡ Kirim Langsung via API (Opsional)</button>
+              </div>
+            </div>
+
+            <!-- Step 2 -->
+            <div class="ai-box">
+              <div class="step-badge-row">
+                <span class="step-badge">Langkah 2 — Salin Prompt Master ke AI</span>
+                <button id="btn-copy-prompt" class="btn btn-primary btn-sm">📋 Salin Prompt Master</button>
+              </div>
+              <textarea id="ai-prompt-output" class="mono-area" rows="9" readonly></textarea>
+              <p class="hint">Prompt Master ini selalu otomatis memuat daftar Indikator, Kode Kegiatan (<code>K1..Kn</code>), Target, dan skema JSON terbaru.</p>
+            </div>
+          </div>
+
+          <!-- Step 3 -->
+          <div class="ai-box mt-3">
+            <div class="step-badge-row">
+              <span class="step-badge">Langkah 3 — Tempel Balasan JSON dari AI &amp; Eksekusi</span>
+              <div class="btn-row">
+                <button id="btn-clear-ai-resp" class="btn btn-outline btn-sm">Bersihkan</button>
+                <button id="btn-preview-ai" class="btn btn-primary">🔍 Preview Perubahan AI</button>
+              </div>
+            </div>
+            <textarea id="ai-raw-response" class="mono-area" rows="7" placeholder="Tempel seluruh balasan dari ChatGPT / Gemini / Claude di sini (boleh termasuk teks pengantar atau ```json ... ```)..."></textarea>
+          </div>
+        </div>
+
+        <!-- Preview Diff Card -->
+        <div id="ai-preview-card" class="card hidden">
+          <div class="card-header">
+            <div>
+              <h2>Hasil Pratinjau Perubahan AI</h2>
+              <p class="card-desc">Periksa selisih nilai dan daftar perubahan di bawah sebelum diterapkan.</p>
+            </div>
+            <div id="ai-preview-score-compare" class="score-compare"></div>
+          </div>
+          <div id="ai-preview-warnings" class="alert-box warning hidden"></div>
+          <div id="ai-preview-note" class="alert-box info hidden"></div>
+          <div id="ai-preview-changes" class="diff-list"></div>
+
+          <div class="apply-bar">
+            <label class="checkbox-label">
+              <input id="ai-save-to-master" type="checkbox" />
+              <span>Simpan perubahan kegiatan / target / profil ke <strong>Template Master</strong> (berlaku untuk bulan berikutnya)</span>
+            </label>
+            <button id="btn-apply-ai" class="btn btn-success btn-lg">✅ Terapkan ke Laporan</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: KEGIATAN & INDIKATOR MASTER -->
+      <section id="tab-master" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Master Kegiatan Tugas Jabatan &amp; Indikator Kinerja</h2>
+              <p class="card-desc">Template standar yang dipakai otomatis saat membuat laporan bulan baru. Anda bebas tambah, edit, atau hapus kapan saja.</p>
+            </div>
+            <div class="btn-row">
+              <button id="btn-add-indikator" class="btn btn-outline">+ Tambah Indikator</button>
+              <label class="checkbox-inline">
+                <input id="chk-apply-master-active" type="checkbox" checked />
+                <span>Terapkan juga ke bulan aktif</span>
+              </label>
+              <button id="btn-save-master" class="btn btn-primary">Simpan Master</button>
+            </div>
+          </div>
+          <div id="master-indicators-container"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: PROFIL & PK TAHUNAN -->
+      <section id="tab-profil" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Identitas Pegawai, Pejabat Penilai &amp; Header SK</h2>
+              <p class="card-desc">Data ini mengisi blok identitas &amp; tanda tangan pada ketiga sheet (`PCKA.SDMA`, `REKAP`, dan `PK`).</p>
+            </div>
+            <div class="btn-row">
+              <label class="checkbox-inline">
+                <input id="chk-sync-profile-active" type="checkbox" checked />
+                <span>Sinkronkan ke bulan aktif</span>
+              </label>
+              <button id="btn-save-profile" class="btn btn-primary">Simpan Profil</button>
+            </div>
+          </div>
+
+          <h3 class="section-label">Pegawai yang Dinilai</h3>
+          <div class="form-grid-3">
+            <label class="field"><span>Nama Lengkap</span><input id="prof-nama" type="text" /></label>
+            <label class="field"><span>NIP</span><input id="prof-nip" type="text" /></label>
+            <label class="field"><span>Pangkat / Gol. Ruang</span><input id="prof-pangkat" type="text" /></label>
+            <label class="field"><span>Jabatan</span><input id="prof-jabatan" type="text" /></label>
+            <label class="field"><span>Unit Kerja Lengkap (PCKA &amp; PK)</span><input id="prof-unit" type="text" /></label>
+            <label class="field"><span>Unit Kerja Singkat (REKAP)</span><input id="prof-unit-singkat" type="text" /></label>
+            <label class="field"><span>Kota Tanda Tangan</span><input id="prof-kota" type="text" /></label>
+            <label class="field"><span>Tanggal Dokumen PK</span><input id="prof-tanggal-pk" type="text" placeholder="Pagar Alam, 1 Juli 2026" /></label>
+          </div>
+
+          <h3 class="section-label mt-3">Pejabat Penilai &amp; Atasan Pejabat Penilai</h3>
+          <div class="form-grid-4">
+            <label class="field"><span>Nama Pejabat Penilai</span><input id="pj-nama" type="text" /></label>
+            <label class="field"><span>NIP Pejabat Penilai</span><input id="pj-nip" type="text" /></label>
+            <label class="field"><span>Nama Atasan Penilai (Sheet PK)</span><input id="at-nama" type="text" /></label>
+            <label class="field"><span>NIP Atasan Penilai</span><input id="at-nip" type="text" /></label>
+          </div>
+
+          <h3 class="section-label mt-3">Kop Lampiran SK (Kanan Atas Sheet PK)</h3>
+          <div class="form-grid-4">
+            <label class="field"><span>Baris 1</span><input id="sk-b1" type="text" /></label>
+            <label class="field"><span>Baris 2</span><input id="sk-b2" type="text" /></label>
+            <label class="field"><span>Nomor SK</span><input id="sk-nomor" type="text" /></label>
+            <label class="field"><span>Tanggal SK</span><input id="sk-tgl" type="text" /></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Target Tahunan &amp; Checklist Perjanjian Kinerja (Sheet PK)</h2>
+              <p class="card-desc">Mengatur target tahunan dan tanda centang waktu penyelesaian (JAN–DES) pada sheet <code>PK</code>.</p>
+            </div>
+            <button id="btn-save-pk" class="btn btn-primary">Simpan Data PK</button>
+          </div>
+          <div id="pk-editor-container"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Pegawai Tambahan Opsional (Sheet REKAP)</h2>
+              <p class="card-desc">Pegawai utama selalu terhubung otomatis dari <code>PCKA.SDMA</code>. Tambahkan baris ekstra jika satu file REKAP memuat beberapa pegawai.</p>
+            </div>
+            <div class="btn-row">
+              <button id="btn-add-rekap-extra" class="btn btn-outline">+ Tambah Baris</button>
+              <button id="btn-save-rekap-extra" class="btn btn-primary">Simpan Baris REKAP</button>
+            </div>
+          </div>
+          <div id="rekap-extra-container"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: RIWAYAT & PENGATURAN -->
+      <section id="tab-riwayat" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Riwayat Laporan Bulanan</h2>
+              <p class="card-desc">Semua data tersimpan lokal di <code><span id="meta-data-path">pkp_data.json</span></code> dan folder output Excel di <code><span id="meta-output-dir">Output_Laporan</span></code>.</p>
+            </div>
+            <button id="btn-new-month-2" class="btn btn-primary">+ Buat Laporan Bulan Baru</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Periode</th>
+                  <th>Pegawai</th>
+                  <th>Indikator / Kegiatan</th>
+                  <th>Nilai Akhir</th>
+                  <th>Predikat</th>
+                  <th>Tanggal TTD</th>
+                  <th style="width:260px">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Kustomisasi Prompt Master &amp; Koneksi API AI (Opsional)</h2>
+              <p class="card-desc">Aturan default ini dipakai setiap kali membuat Prompt Master. Koneksi API bersifat opsional jika ingin kirim langsung dari aplikasi.</p>
+            </div>
+            <button id="btn-save-prompt-cfg" class="btn btn-primary">Simpan Pengaturan AI</button>
+          </div>
+          <label class="field">
+            <span>Instruksi Sistem Prompt Master</span>
+            <textarea id="cfg-system-rules" class="mono-area" rows="8"></textarea>
+          </label>
+          <div class="form-grid-4 mt-3">
+            <label class="field">
+              <span>Provider API (Opsional)</span>
+              <select id="cfg-provider">
+                <option value="">Nonaktif (Copy–Paste Manual)</option>
+                <option value="gemini">Google Gemini API</option>
+                <option value="openai">OpenAI / OpenRouter / Groq</option>
+                <option value="ollama">Ollama Lokal (Offline)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Model</span>
+              <input id="cfg-model" type="text" placeholder="gemini-2.5-flash" />
+            </label>
+            <label class="field">
+              <span>API Key (Disimpan Lokal)</span>
+              <input id="cfg-apikey" type="password" placeholder="Kosongkan jika manual / Ollama" />
+            </label>
+            <label class="field">
+              <span>Endpoint Kustom (Opsional)</span>
+              <input id="cfg-endpoint" type="text" placeholder="Otomatis jika kosong" />
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Backup &amp; Restore Database</h2>
+              <p class="card-desc">Cadangkan seluruh data master dan riwayat laporan bulanan ke satu file JSON.</p>
+            </div>
+            <div class="btn-row">
+              <button id="btn-export-backup" class="btn btn-outline">⬇ Unduh Backup JSON</button>
+              <label class="btn btn-outline file-btn">
+                ⬆ Restore Backup JSON
+                <input id="input-restore-file" type="file" accept=".json,application/json" hidden />
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal Buat Bulan Baru -->
+  <div id="modal-new-month" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>Buat Laporan Bulan Baru</h3>
+        <button class="modal-close" data-close="modal-new-month">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Bulan</span>
+            <select id="new-bulan"></select>
+          </label>
+          <label class="field">
+            <span>Tahun</span>
+            <input id="new-tahun" type="number" min="2000" max="2100" />
+          </label>
+        </div>
+        <label class="field mt-2">
+          <span>Sumber Template Kegiatan</span>
+          <select id="new-source"></select>
+        </label>
+        <label class="checkbox-label mt-2">
+          <input id="new-copy-real" type="checkbox" />
+          <span>Salin angka realisasi dari bulan sumber (jika tidak dicentang, realisasi dimulai dari 0)</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close="modal-new-month">Batal</button>
+        <button id="btn-confirm-new-month" class="btn btn-primary">Buat Laporan</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

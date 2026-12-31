@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -27,12 +28,23 @@ TUGAS ANDA:
 6. Set "simpan_ke_master": true hanya jika pengguna ingin perubahan kegiatan/target/indikator berlaku permanen untuk bulan-bulan berikutnya.
 7. Keluarkan HANYA satu blok JSON valid di dalam pagar kode ` + "```json ... ```" + ` tanpa teks tambahan di luar JSON.`
 
-// Store mengelola penyimpanan data lokal portabel dalam file JSON.
+const (
+	latestAutoBackupFilename = "latest_auto_backup.json"
+	currentSchemaVersion     = 3
+)
+
+var nonSlugRe = regexp.MustCompile(`[^a-z0-9]+`)
+
+// Store mengelola penyimpanan data lokal portabel (multi-profil) beserta vault backup bulanan persisten.
 type Store struct {
-	mu       sync.RWMutex
-	path     string
-	outputDi string
-	data     model.AppData
+	mu                sync.RWMutex
+	path              string
+	outputDi          string
+	backupDir         string
+	vaultDir          string
+	appVersion        string
+	restoredFromVault bool
+	data              model.AppData
 }
 
 // ResolveBaseDir menentukan folder penyimpanan portabel di sebelah executable (fallback ke UserConfigDir).
@@ -52,6 +64,14 @@ func ResolveBaseDir() string {
 	return "."
 }
 
+// ResolvePersistentVaultDir mengembalikan folder vault backup persisten lintas update/install ulang (%AppData%\PKPGenerator\Backups).
+func ResolvePersistentVaultDir() string {
+	if cfgDir, err := os.UserConfigDir(); err == nil && strings.TrimSpace(cfgDir) != "" {
+		return filepath.Join(cfgDir, "PKPGenerator", "Backups")
+	}
+	return ""
+}
+
 func testDirWritable(dir string) bool {
 	tmp := filepath.Join(dir, ".pkp_write_test")
 	if err := os.WriteFile(tmp, []byte("ok"), 0o600); err != nil {
@@ -61,12 +81,12 @@ func testDirWritable(dir string) bool {
 	return true
 }
 
-// DefaultPrintConfig mengembalikan pengaturan kertas & tema Excel default (Folio F4, Landscape, 1 Halaman Penuh, Standar KBBI/BKN, Modern Navy).
+// DefaultPrintConfig mengembalikan pengaturan kertas & tema Excel default (Folio F4, Landscape, Tinggi Bebas/Fit Width, KBBI/BKN, Modern Navy).
 func DefaultPrintConfig() model.PrintConfig {
 	return model.PrintConfig{
 		PaperSize:       "folio",
 		Orientation:     "landscape",
-		FitMode:         "fit_one_page",
+		FitMode:         "fit_width",
 		WritingStandard: "kbbi_bkn",
 		ExcelTheme:      "modern_navy",
 	}
@@ -82,7 +102,7 @@ func DefaultUpdateConfig() model.UpdateConfig {
 	}
 }
 
-// NormalizePrintConfig menormalkan field PrintConfig agar selalu valid.
+// NormalizePrintConfig menormalkan field PrintConfig agar selalu valid (default FitMode = fit_width agar tinggi bebas multi-lembar).
 func NormalizePrintConfig(cfg model.PrintConfig) model.PrintConfig {
 	switch strings.ToLower(strings.TrimSpace(cfg.PaperSize)) {
 	case "a4":
@@ -97,10 +117,12 @@ func NormalizePrintConfig(cfg model.PrintConfig) model.PrintConfig {
 		cfg.Orientation = "landscape"
 	}
 	switch strings.ToLower(strings.TrimSpace(cfg.FitMode)) {
-	case "fit_width":
-		cfg.FitMode = "fit_width"
-	default:
+	case "fit_one_page":
 		cfg.FitMode = "fit_one_page"
+	case "auto":
+		cfg.FitMode = "auto"
+	default:
+		cfg.FitMode = "fit_width"
 	}
 	switch strings.ToLower(strings.TrimSpace(cfg.WritingStandard)) {
 	case "raw":
@@ -139,7 +161,7 @@ func NormalizeUpdateConfig(cfg model.UpdateConfig) model.UpdateConfig {
 	return cfg
 }
 
-// DefaultAppData mengembalikan data awal yang sudah disesuaikan dengan file PKP Desember 2026 Albait (standar KBBI/EYD V & BKN).
+// DefaultAppData mengembalikan data awal v3 (multi-profil) sesuai file PKP Desember 2026 Albait (standar KBBI/EYD V & BKN).
 func DefaultAppData() model.AppData {
 	profile := model.PegawaiProfile{
 		Nama:             "Albait Asfahani Ismail",
@@ -243,6 +265,7 @@ func DefaultAppData() model.AppData {
 		},
 	}
 
+	now := time.Now().Format(time.RFC3339)
 	decInd := calc.CloneIndikatorSlice(master)
 	// Realisasi Desember 2026 sesuai file referensi
 	decInd[0].Kegiatan[0].Realisasi = 0
@@ -264,16 +287,32 @@ func DefaultAppData() model.AppData {
 		SKHeader:       sk,
 		Indikator:      decInd,
 		RekapExtra:     []model.RekapExtraPegawai{},
-		UpdatedAt:      time.Now().Format(time.RFC3339),
+		UpdatedAt:      now,
 	}
 
-	return model.AppData{
-		Version:         2,
+	ws := model.ProfileWorkspace{
+		ID:              "pegawai-1",
+		Label:           profile.Nama,
 		Profile:         profile,
 		PejabatPenilai:  pejabat,
 		AtasanPenilai:   atasan,
 		SKHeader:        sk,
 		MasterIndikator: master,
+		Reports:         []model.MonthlyReport{decReport},
+		ActiveReportID:  "2026-12",
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+
+	return model.AppData{
+		Version:         currentSchemaVersion,
+		ActiveProfileID: ws.ID,
+		Profiles:        []model.ProfileWorkspace{ws},
+		Profile:         profile,
+		PejabatPenilai:  pejabat,
+		AtasanPenilai:   atasan,
+		SKHeader:        sk,
+		MasterIndikator: calc.CloneIndikatorSlice(master),
 		PromptConfig: model.PromptConfig{
 			CustomSystemRules: DefaultSystemRules,
 			APIProvider:       "",
@@ -283,38 +322,205 @@ func DefaultAppData() model.AppData {
 		},
 		PrintConfig:    DefaultPrintConfig(),
 		UpdateConfig:   DefaultUpdateConfig(),
-		Reports:        []model.MonthlyReport{decReport},
+		Reports:        []model.MonthlyReport{calc.CloneReport(decReport)},
 		ActiveReportID: "2026-12",
 	}
 }
 
-// Open membuka atau membuat file pkp_data.json pada baseDir.
+func cloneReportsSlice(src []model.MonthlyReport) []model.MonthlyReport {
+	if src == nil {
+		return nil
+	}
+	out := make([]model.MonthlyReport, len(src))
+	for i, r := range src {
+		out[i] = calc.CloneReport(r)
+	}
+	return out
+}
+
+func migrateAppData(d *model.AppData) {
+	if strings.TrimSpace(d.PromptConfig.CustomSystemRules) == "" {
+		d.PromptConfig.CustomSystemRules = DefaultSystemRules
+	}
+	// Migrasi v1/v2 -> v3: buka kunci tinggi halaman cetak default (fit_one_page -> fit_width)
+	if d.Version < 3 {
+		if d.PrintConfig.FitMode == "" || strings.EqualFold(strings.TrimSpace(d.PrintConfig.FitMode), "fit_one_page") {
+			d.PrintConfig.FitMode = "fit_width"
+		}
+		d.Version = currentSchemaVersion
+	}
+	d.PrintConfig = NormalizePrintConfig(d.PrintConfig)
+	d.UpdateConfig = NormalizeUpdateConfig(d.UpdateConfig)
+
+	if len(d.Profiles) == 0 {
+		now := time.Now().Format(time.RFC3339)
+		label := strings.TrimSpace(d.Profile.Nama)
+		if label == "" {
+			label = "Pegawai 1"
+		}
+		activeRep := d.ActiveReportID
+		if activeRep == "" && len(d.Reports) > 0 {
+			activeRep = d.Reports[0].ID
+		}
+		d.Profiles = []model.ProfileWorkspace{
+			{
+				ID:              "pegawai-1",
+				Label:           label,
+				Profile:         d.Profile,
+				PejabatPenilai:  d.PejabatPenilai,
+				AtasanPenilai:   d.AtasanPenilai,
+				SKHeader:        d.SKHeader,
+				MasterIndikator: calc.CloneIndikatorSlice(d.MasterIndikator),
+				Reports:         cloneReportsSlice(d.Reports),
+				ActiveReportID:  activeRep,
+				CreatedAt:       now,
+				UpdatedAt:       now,
+			},
+		}
+		d.ActiveProfileID = "pegawai-1"
+	}
+
+	idx := findProfileIndexInData(d, d.ActiveProfileID)
+	if idx < 0 {
+		idx = 0
+		d.ActiveProfileID = d.Profiles[0].ID
+	}
+	applyProfileIndexToTopLevel(d, idx)
+}
+
+func findProfileIndexInData(d *model.AppData, profileID string) int {
+	for i := range d.Profiles {
+		if d.Profiles[i].ID == profileID {
+			return i
+		}
+	}
+	return -1
+}
+
+func applyProfileIndexToTopLevel(d *model.AppData, idx int) {
+	if idx < 0 || idx >= len(d.Profiles) {
+		return
+	}
+	ws := &d.Profiles[idx]
+	if ws.ActiveReportID == "" && len(ws.Reports) > 0 {
+		ws.ActiveReportID = ws.Reports[0].ID
+	}
+	d.ActiveProfileID = ws.ID
+	d.Profile = ws.Profile
+	d.PejabatPenilai = ws.PejabatPenilai
+	d.AtasanPenilai = ws.AtasanPenilai
+	d.SKHeader = ws.SKHeader
+	d.MasterIndikator = calc.CloneIndikatorSlice(ws.MasterIndikator)
+	d.Reports = cloneReportsSlice(ws.Reports)
+	d.ActiveReportID = ws.ActiveReportID
+}
+
+func (s *Store) syncTopLevelToActiveProfileLocked() {
+	if len(s.data.Profiles) == 0 {
+		migrateAppData(&s.data)
+		return
+	}
+	idx := findProfileIndexInData(&s.data, s.data.ActiveProfileID)
+	if idx < 0 {
+		idx = 0
+		s.data.ActiveProfileID = s.data.Profiles[0].ID
+	}
+	ws := &s.data.Profiles[idx]
+	if label := strings.TrimSpace(s.data.Profile.Nama); label != "" {
+		ws.Label = label
+	}
+	ws.Profile = s.data.Profile
+	ws.PejabatPenilai = s.data.PejabatPenilai
+	ws.AtasanPenilai = s.data.AtasanPenilai
+	ws.SKHeader = s.data.SKHeader
+	ws.MasterIndikator = calc.CloneIndikatorSlice(s.data.MasterIndikator)
+	ws.Reports = cloneReportsSlice(s.data.Reports)
+	ws.ActiveReportID = s.data.ActiveReportID
+	ws.UpdatedAt = time.Now().Format(time.RFC3339)
+}
+
+func (s *Store) loadActiveProfileToTopLevelLocked() {
+	idx := findProfileIndexInData(&s.data, s.data.ActiveProfileID)
+	if idx < 0 && len(s.data.Profiles) > 0 {
+		idx = 0
+	}
+	applyProfileIndexToTopLevel(&s.data, idx)
+}
+
+func parseAppDataPayload(raw []byte) (model.AppData, bool, error) {
+	// Coba format BackupEnvelope terlebih dahulu
+	var env model.BackupEnvelope
+	if err := json.Unmarshal(raw, &env); err == nil && (len(env.Data.MasterIndikator) > 0 || len(env.Data.Reports) > 0 || len(env.Data.Profiles) > 0) {
+		return env.Data, true, nil
+	}
+	// Fallback: format raw AppData (v1, v2, v3)
+	var d model.AppData
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return model.AppData{}, false, err
+	}
+	if len(d.MasterIndikator) == 0 && len(d.Reports) == 0 && len(d.Profiles) == 0 {
+		return model.AppData{}, false, errors.New("file backup tidak berisi data laporan maupun profil yang valid")
+	}
+	return d, false, nil
+}
+
+// Open membuka atau membuat pkp_data.json secara terisolasi (tanpa menyentuh vault global user).
 func Open(baseDir string) (*Store, error) {
+	return OpenWithVault(baseDir, "", "")
+}
+
+// OpenWithVault membuka pkp_data.json pada baseDir, dan bila belum ada akan memulihkan otomatis
+// dari vaultDir/latest_auto_backup.json (aman saat pindah folder, install Setup App, atau update).
+func OpenWithVault(baseDir, vaultDir, appVersion string) (*Store, error) {
 	if baseDir == "" {
 		baseDir = ResolveBaseDir()
 	}
 	if err := os.MkdirAll(baseDir, 0o755); err != nil {
 		return nil, err
 	}
-	s := &Store{
-		path:     filepath.Join(baseDir, "pkp_data.json"),
-		outputDi: filepath.Join(baseDir, "Output_Laporan"),
+	if strings.TrimSpace(appVersion) == "" {
+		appVersion = "1.5.0"
 	}
+	backupDir := filepath.Join(baseDir, "Backups")
+	if strings.TrimSpace(vaultDir) == "" {
+		vaultDir = backupDir
+	}
+	_ = os.MkdirAll(backupDir, 0o755)
+	_ = os.MkdirAll(vaultDir, 0o755)
+
+	s := &Store{
+		path:       filepath.Join(baseDir, "pkp_data.json"),
+		outputDi:   filepath.Join(baseDir, "Output_Laporan"),
+		backupDir:  backupDir,
+		vaultDir:   vaultDir,
+		appVersion: appVersion,
+	}
+
 	if b, err := os.ReadFile(s.path); err == nil {
-		var d model.AppData
-		if err := json.Unmarshal(b, &d); err == nil && len(d.MasterIndikator) > 0 {
-			if strings.TrimSpace(d.PromptConfig.CustomSystemRules) == "" {
-				d.PromptConfig.CustomSystemRules = DefaultSystemRules
-			}
-			d.PrintConfig = NormalizePrintConfig(d.PrintConfig)
-			d.UpdateConfig = NormalizeUpdateConfig(d.UpdateConfig)
-			if d.Version < 2 {
-				d.Version = 2
-			}
+		if d, _, err := parseAppDataPayload(b); err == nil {
+			migrateAppData(&d)
 			s.data = d
+			_ = s.saveLocked()
 			return s, nil
 		}
 	}
+
+	// Coba pemulihan otomatis dari vault persisten bila file lokal belum ada
+	if vaultDir != "" && vaultDir != backupDir {
+		vaultLatest := filepath.Join(vaultDir, latestAutoBackupFilename)
+		if b, err := os.ReadFile(vaultLatest); err == nil {
+			if d, _, err := parseAppDataPayload(b); err == nil {
+				migrateAppData(&d)
+				s.data = d
+				s.restoredFromVault = true
+				if err := s.saveLocked(); err != nil {
+					return nil, err
+				}
+				return s, nil
+			}
+		}
+	}
+
 	s.data = DefaultAppData()
 	if err := s.saveLocked(); err != nil {
 		return nil, err
@@ -328,16 +534,116 @@ func (s *Store) DataPath() string { return s.path }
 // OutputDir mengembalikan folder tujuan penyimpanan Excel lokal.
 func (s *Store) OutputDir() string { return s.outputDi }
 
+// BackupDir mengembalikan folder backup lokal di sebelah database.
+func (s *Store) BackupDir() string { return s.backupDir }
+
+// VaultDir mengembalikan folder vault backup persisten lintas update.
+func (s *Store) VaultDir() string { return s.vaultDir }
+
+// RestoredFromVault menandakan apakah database lokal baru saja dipulihkan otomatis dari vault persisten.
+func (s *Store) RestoredFromVault() bool { return s.restoredFromVault }
+
+func writeFileAtomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func (s *Store) countTotalReportsLocked() int {
+	total := 0
+	for _, p := range s.data.Profiles {
+		total += len(p.Reports)
+	}
+	if total == 0 {
+		return len(s.data.Reports)
+	}
+	return total
+}
+
+func (s *Store) buildEnvelopeLocked(filename, kind, period, note string) (model.BackupEnvelope, []byte, error) {
+	dataCopy := s.cloneDataLocked()
+	meta := model.BackupMeta{
+		ID:           filename,
+		Filename:     filename,
+		Kind:         kind,
+		Period:       period,
+		AppVersion:   s.appVersion,
+		Note:         note,
+		CreatedAt:    time.Now().Format(time.RFC3339),
+		ProfileCount: len(dataCopy.Profiles),
+		ReportCount:  s.countTotalReportsLocked(),
+		Location:     "vault",
+	}
+	env := model.BackupEnvelope{Meta: meta, Data: dataCopy}
+	raw, err := json.MarshalIndent(env, "", "  ")
+	if err != nil {
+		return model.BackupEnvelope{}, nil, err
+	}
+	meta.SizeBytes = int64(len(raw))
+	env.Meta = meta
+	raw, err = json.MarshalIndent(env, "", "  ")
+	if err != nil {
+		return model.BackupEnvelope{}, nil, err
+	}
+	env.Meta.SizeBytes = int64(len(raw))
+	return env, raw, nil
+}
+
+func (s *Store) writeMirrorBackupLocked(filename string, raw []byte) error {
+	var firstErr error
+	if s.backupDir != "" {
+		if err := writeFileAtomic(filepath.Join(s.backupDir, filename), raw); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	if s.vaultDir != "" && s.vaultDir != s.backupDir {
+		if err := writeFileAtomic(filepath.Join(s.vaultDir, filename), raw); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+func (s *Store) writeAutoBackupsLocked() {
+	// 1. Cermin terbaru lintas update/install
+	if _, raw, err := s.buildEnvelopeLocked(latestAutoBackupFilename, "auto", s.data.ActiveReportID, "Cadangan otomatis terbaru lintas update"); err == nil {
+		_ = s.writeMirrorBackupLocked(latestAutoBackupFilename, raw)
+	}
+	// 2. Snapshot bulanan untuk periode laporan aktif (mis. monthly_2026-12.json)
+	period := strings.TrimSpace(s.data.ActiveReportID)
+	if period != "" && len(period) == 7 && period[4] == '-' {
+		fname := "monthly_" + period + ".json"
+		note := fmt.Sprintf("Backup bulanan otomatis periode %s", period)
+		if _, raw, err := s.buildEnvelopeLocked(fname, "monthly", period, note); err == nil {
+			_ = s.writeMirrorBackupLocked(fname, raw)
+		}
+	}
+}
+
+func (s *Store) cloneDataLocked() model.AppData {
+	b, _ := json.Marshal(s.data)
+	var out model.AppData
+	_ = json.Unmarshal(b, &out)
+	return out
+}
+
 func (s *Store) saveLocked() error {
+	s.syncTopLevelToActiveProfileLocked()
 	b, err := json.MarshalIndent(s.data, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	if err := writeFileAtomic(s.path, b); err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	// Best-effort backup otomatis agar tidak pernah memblokir penyimpanan utama
+	s.writeAutoBackupsLocked()
+	return nil
 }
 
 func (s *Store) sortReportsLocked() {
@@ -353,13 +659,466 @@ func (s *Store) sortReportsLocked() {
 func (s *Store) Snapshot() model.AppData {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	b, _ := json.Marshal(s.data)
-	var out model.AppData
-	_ = json.Unmarshal(b, &out)
+	return s.cloneDataLocked()
+}
+
+// BuildBackupEnvelopeBytes menghasilkan payload BackupEnvelope lengkap siap unduh.
+func (s *Store) BuildBackupEnvelopeBytes(note string) ([]byte, string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	dateStr := time.Now().Format("2006-01-02")
+	filename := fmt.Sprintf("pkp_backup_all_%s.json", dateStr)
+	_, raw, err := s.buildEnvelopeLocked(filename, "manual", s.data.ActiveReportID, note)
+	return raw, filename, err
+}
+
+// ===== Multi-Profil CRUD =====
+
+func (s *Store) generateUniqueProfileIDLocked(nama string) string {
+	slug := nonSlugRe.ReplaceAllString(strings.ToLower(strings.TrimSpace(nama)), "-")
+	slug = strings.Trim(slug, "-")
+	if slug == "" {
+		slug = "pegawai"
+	}
+	if len(slug) > 24 {
+		slug = strings.Trim(slug[:24], "-")
+	}
+	candidate := slug
+	seq := 2
+	for findProfileIndexInData(&s.data, candidate) >= 0 {
+		candidate = fmt.Sprintf("%s-%d", slug, seq)
+		seq++
+	}
+	return candidate
+}
+
+// ProfileSummaries mengembalikan daftar ringkasan seluruh profil pegawai yang tersimpan.
+func (s *Store) ProfileSummaries() []model.ProfileSummary {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]model.ProfileSummary, 0, len(s.data.Profiles))
+	for _, ws := range s.data.Profiles {
+		nama := ws.Profile.Nama
+		if strings.TrimSpace(nama) == "" {
+			nama = ws.Label
+		}
+		out = append(out, model.ProfileSummary{
+			ID:          ws.ID,
+			Label:       ws.Label,
+			Nama:        nama,
+			NIP:         ws.Profile.NIP,
+			Jabatan:     ws.Profile.Jabatan,
+			UnitKerja:   ws.Profile.UnitKerja,
+			ReportCount: len(ws.Reports),
+			Active:      ws.ID == s.data.ActiveProfileID,
+		})
+	}
 	return out
 }
 
-// GetReport mencari laporan berdasarkan ID.
+// SwitchProfile berpindah ke ruang kerja profil pegawai lain tanpa menghapus data profil sebelumnya.
+func (s *Store) SwitchProfile(profileID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.syncTopLevelToActiveProfileLocked()
+	idx := findProfileIndexInData(&s.data, profileID)
+	if idx < 0 {
+		return errors.New("profil pegawai tidak ditemukan")
+	}
+	s.data.ActiveProfileID = s.data.Profiles[idx].ID
+	s.loadActiveProfileToTopLevelLocked()
+	return s.saveLocked()
+}
+
+// CreateProfile menambahkan profil pegawai baru (menyalin master kegiatan atau mulai kosong siap edit) lalu mengaktifkannya.
+func (s *Store) CreateProfile(profile model.PegawaiProfile, pejabat, atasan model.PejabatInfo, cloneFromProfileID string, tahun, bulan int) (model.ProfileWorkspace, error) {
+	if strings.TrimSpace(profile.Nama) == "" {
+		return model.ProfileWorkspace{}, errors.New("nama pegawai wajib diisi")
+	}
+	if tahun < 2000 || tahun > 2100 {
+		tahun = time.Now().Year()
+	}
+	if bulan < 1 || bulan > 12 {
+		bulan = int(time.Now().Month())
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.syncTopLevelToActiveProfileLocked()
+
+	now := time.Now().Format(time.RFC3339)
+	var src *model.ProfileWorkspace
+	if cloneFromProfileID != "" && cloneFromProfileID != "blank" {
+		if idx := findProfileIndexInData(&s.data, cloneFromProfileID); idx >= 0 {
+			src = &s.data.Profiles[idx]
+		}
+	}
+
+	sk := s.data.SKHeader
+	if src != nil {
+		sk = src.SKHeader
+		if strings.TrimSpace(pejabat.Nama) == "" {
+			pejabat = src.PejabatPenilai
+		}
+		if strings.TrimSpace(atasan.Nama) == "" {
+			atasan = src.AtasanPenilai
+		}
+		if strings.TrimSpace(profile.UnitKerja) == "" {
+			profile.UnitKerja = src.Profile.UnitKerja
+		}
+		if strings.TrimSpace(profile.UnitKerjaSingkat) == "" {
+			profile.UnitKerjaSingkat = src.Profile.UnitKerjaSingkat
+		}
+		if strings.TrimSpace(profile.Kota) == "" {
+			profile.Kota = src.Profile.Kota
+		}
+	}
+	if strings.TrimSpace(profile.UnitKerjaSingkat) == "" {
+		profile.UnitKerjaSingkat = profile.UnitKerja
+	}
+	if strings.TrimSpace(profile.Kota) == "" {
+		profile.Kota = "Pagar Alam"
+	}
+
+	var master []model.Indikator
+	if src != nil && len(src.MasterIndikator) > 0 {
+		master = calc.CloneIndikatorSlice(src.MasterIndikator)
+		for i := range master {
+			for j := range master[i].Kegiatan {
+				master[i].Kegiatan[j].Realisasi = 0
+				master[i].Kegiatan[j].AKRealisasi = 0
+			}
+		}
+	} else {
+		// Template kosong minimal 1 indikator & 1 kegiatan agar siap langsung diedit
+		master = []model.Indikator{
+			{
+				Kode:              "IND-1",
+				Nama:              "Pelaksanaan Tugas Pokok Jabatan",
+				SasaranKegiatan:   "Terlaksananya tugas dan fungsi jabatan secara tepat waktu dan akuntabel",
+				PKTargetMutu:      100,
+				PKTargetKuantitas: 120,
+				PKSatuan:          "Dokumen",
+				PKBulanChecklist:  [12]bool{true, true, true, true, true, true, true, true, true, true, true, true},
+				Kegiatan: []model.Kegiatan{
+					{
+						Kode:       "K1",
+						Uraian:     "Melaksanakan kegiatan tugas jabatan utama (ubah sesuai uraian tugas Anda)",
+						Target:     10,
+						Satuan:     "dokumen",
+						MutuTarget: 100,
+					},
+				},
+			},
+		}
+	}
+
+	repID := calc.MakeReportID(tahun, bulan)
+	firstRep := model.MonthlyReport{
+		ID:             repID,
+		Bulan:          bulan,
+		Tahun:          tahun,
+		TanggalTTD:     calc.DefaultTanggalTTD(profile.Kota, tahun, bulan),
+		TanggalPK:      calc.DefaultTanggalPK(profile.Kota, tahun),
+		Pegawai:        profile,
+		PejabatPenilai: pejabat,
+		AtasanPenilai:  atasan,
+		SKHeader:       sk,
+		Indikator:      calc.CloneIndikatorSlice(master),
+		RekapExtra:     []model.RekapExtraPegawai{},
+		UpdatedAt:      now,
+	}
+
+	ws := model.ProfileWorkspace{
+		ID:              s.generateUniqueProfileIDLocked(profile.Nama),
+		Label:           strings.TrimSpace(profile.Nama),
+		Profile:         profile,
+		PejabatPenilai:  pejabat,
+		AtasanPenilai:   atasan,
+		SKHeader:        sk,
+		MasterIndikator: master,
+		Reports:         []model.MonthlyReport{firstRep},
+		ActiveReportID:  repID,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+
+	s.data.Profiles = append(s.data.Profiles, ws)
+	s.data.ActiveProfileID = ws.ID
+	s.loadActiveProfileToTopLevelLocked()
+	if err := s.saveLocked(); err != nil {
+		return model.ProfileWorkspace{}, err
+	}
+	return ws, nil
+}
+
+// DuplicateProfile menduplikasi profil yang ada (beserta master kegiatan, tanpa menyalin angka realisasi lama).
+func (s *Store) DuplicateProfile(sourceID, newNama, newNIP, newPangkat, newJabatan string) (model.ProfileWorkspace, error) {
+	s.mu.RLock()
+	idx := findProfileIndexInData(&s.data, sourceID)
+	if idx < 0 {
+		s.mu.RUnlock()
+		return model.ProfileWorkspace{}, errors.New("profil sumber tidak ditemukan")
+	}
+	src := s.data.Profiles[idx]
+	s.mu.RUnlock()
+
+	prof := src.Profile
+	if strings.TrimSpace(newNama) != "" {
+		prof.Nama = strings.TrimSpace(newNama)
+	} else {
+		prof.Nama = strings.TrimSpace(src.Profile.Nama) + " (Salinan)"
+	}
+	if strings.TrimSpace(newNIP) != "" {
+		prof.NIP = strings.TrimSpace(newNIP)
+	}
+	if strings.TrimSpace(newPangkat) != "" {
+		prof.PangkatGol = strings.TrimSpace(newPangkat)
+	}
+	if strings.TrimSpace(newJabatan) != "" {
+		prof.Jabatan = strings.TrimSpace(newJabatan)
+	}
+
+	now := time.Now()
+	tahun, bulan := now.Year(), int(now.Month())
+	if len(src.Reports) > 0 {
+		tahun = src.Reports[0].Tahun
+		bulan = src.Reports[0].Bulan
+	}
+	return s.CreateProfile(prof, src.PejabatPenilai, src.AtasanPenilai, src.ID, tahun, bulan)
+}
+
+// DeleteProfile menghapus profil pegawai (minimal harus tersisa 1 profil).
+func (s *Store) DeleteProfile(profileID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.syncTopLevelToActiveProfileLocked()
+	if len(s.data.Profiles) <= 1 {
+		return errors.New("minimal harus tersisa 1 profil pegawai")
+	}
+	idx := findProfileIndexInData(&s.data, profileID)
+	if idx < 0 {
+		return errors.New("profil pegawai tidak ditemukan")
+	}
+	s.data.Profiles = append(s.data.Profiles[:idx], s.data.Profiles[idx+1:]...)
+	if s.data.ActiveProfileID == profileID {
+		s.data.ActiveProfileID = s.data.Profiles[0].ID
+	}
+	s.loadActiveProfileToTopLevelLocked()
+	return s.saveLocked()
+}
+
+// ===== Backup Vault Manajemen =====
+
+func sanitizeBackupID(id string) (string, error) {
+	base := filepath.Base(strings.TrimSpace(id))
+	if base == "" || base == "." || base == ".." || base != strings.TrimSpace(id) {
+		return "", errors.New("nama file backup tidak valid")
+	}
+	if !strings.HasSuffix(strings.ToLower(base), ".json") {
+		return "", errors.New("file backup harus berformat .json")
+	}
+	return base, nil
+}
+
+// CreateBackup membuat snapshot backup bernama jelas ke folder lokal dan vault persisten.
+func (s *Store) CreateBackup(kind, period, note string) (model.BackupMeta, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.syncTopLevelToActiveProfileLocked()
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	if kind == "" {
+		kind = "manual"
+	}
+	if strings.TrimSpace(period) == "" {
+		period = s.data.ActiveReportID
+	}
+	var filename string
+	switch kind {
+	case "monthly":
+		safeP := strings.ReplaceAll(strings.TrimSpace(period), "/", "-")
+		filename = fmt.Sprintf("monthly_%s.json", safeP)
+		if strings.TrimSpace(note) == "" {
+			note = fmt.Sprintf("Backup bulanan periode %s", safeP)
+		}
+	case "pre-update", "pre-restore", "manual":
+		filename = fmt.Sprintf("%s_%s.json", kind, time.Now().Format("20060102-150405"))
+	default:
+		kind = "manual"
+		filename = fmt.Sprintf("manual_%s.json", time.Now().Format("20060102-150405"))
+	}
+	env, raw, err := s.buildEnvelopeLocked(filename, kind, period, note)
+	if err != nil {
+		return model.BackupMeta{}, err
+	}
+	if err := s.writeMirrorBackupLocked(filename, raw); err != nil {
+		return model.BackupMeta{}, err
+	}
+	env.Meta.Location = "vault"
+	return env.Meta, nil
+}
+
+// ListBackups mengembalikan daftar seluruh file backup dari vault persisten dan folder lokal.
+func (s *Store) ListBackups() ([]model.BackupMeta, error) {
+	s.mu.RLock()
+	vaultDir := s.vaultDir
+	localDir := s.backupDir
+	s.mu.RUnlock()
+
+	seen := map[string]model.BackupMeta{}
+	scanDir := func(dir, loc string) {
+		if dir == "" {
+			return
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			name := e.Name()
+			if name == latestAutoBackupFilename || !strings.HasSuffix(strings.ToLower(name), ".json") {
+				continue
+			}
+			if _, exists := seen[name]; exists {
+				continue
+			}
+			full := filepath.Join(dir, name)
+			info, err := e.Info()
+			if err != nil {
+				continue
+			}
+			raw, err := os.ReadFile(full)
+			if err != nil {
+				continue
+			}
+			meta := model.BackupMeta{
+				ID:        name,
+				Filename:  name,
+				Kind:      "manual",
+				CreatedAt: info.ModTime().Format(time.RFC3339),
+				SizeBytes: info.Size(),
+				Location:  loc,
+			}
+			var env model.BackupEnvelope
+			if err := json.Unmarshal(raw, &env); err == nil && env.Meta.Filename != "" {
+				meta = env.Meta
+				meta.ID = name
+				meta.Filename = name
+				meta.SizeBytes = info.Size()
+				meta.Location = loc
+			} else if d, _, err := parseAppDataPayload(raw); err == nil {
+				meta.ProfileCount = len(d.Profiles)
+				if meta.ProfileCount == 0 {
+					meta.ProfileCount = 1
+				}
+				meta.ReportCount = len(d.Reports)
+			}
+			seen[name] = meta
+		}
+	}
+
+	// Utamakan vault persisten agar lokasi akurat
+	scanDir(vaultDir, "vault")
+	if localDir != vaultDir {
+		scanDir(localDir, "local")
+	}
+
+	out := make([]model.BackupMeta, 0, len(seen))
+	for _, m := range seen {
+		out = append(out, m)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].CreatedAt > out[j].CreatedAt
+	})
+	return out, nil
+}
+
+// ReadBackupBytes membaca isi file backup berdasarkan ID filename secara aman.
+func (s *Store) ReadBackupBytes(id string) ([]byte, string, error) {
+	safe, err := sanitizeBackupID(id)
+	if err != nil {
+		return nil, "", err
+	}
+	s.mu.RLock()
+	vaultDir := s.vaultDir
+	localDir := s.backupDir
+	s.mu.RUnlock()
+
+	candidates := []string{filepath.Join(vaultDir, safe)}
+	if localDir != "" && localDir != vaultDir {
+		candidates = append(candidates, filepath.Join(localDir, safe))
+	}
+	for _, p := range candidates {
+		if raw, err := os.ReadFile(p); err == nil {
+			return raw, safe, nil
+		}
+	}
+	return nil, "", errors.New("file backup tidak ditemukan")
+}
+
+// RestoreFromBytes memulihkan database dari BackupEnvelope maupun AppData lama (v1–v3), dengan backup pengaman pre-restore.
+func (s *Store) RestoreFromBytes(raw []byte) error {
+	d, _, err := parseAppDataPayload(raw)
+	if err != nil {
+		return errors.New("file backup tidak valid atau kosong")
+	}
+	migrateAppData(&d)
+
+	// Buat backup pengaman kondisi saat ini sebelum menimpa data
+	_, _ = s.CreateBackup("pre-restore", "", "Cadangan otomatis sebelum restore backup")
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data = d
+	s.sortReportsLocked()
+	return s.saveLocked()
+}
+
+// RestoreBackupByID memulihkan database dari salah satu file backup yang tersimpan di vault/lokal.
+func (s *Store) RestoreBackupByID(id string) error {
+	raw, _, err := s.ReadBackupBytes(id)
+	if err != nil {
+		return err
+	}
+	return s.RestoreFromBytes(raw)
+}
+
+// DeleteBackup menghapus file snapshot backup dari folder lokal dan vault.
+func (s *Store) DeleteBackup(id string) error {
+	safe, err := sanitizeBackupID(id)
+	if err != nil {
+		return err
+	}
+	if safe == latestAutoBackupFilename {
+		return errors.New("cadangan otomatis terbaru tidak dapat dihapus")
+	}
+	s.mu.Lock()
+	vaultDir := s.vaultDir
+	localDir := s.backupDir
+	s.mu.Unlock()
+
+	removed := false
+	for _, dir := range []string{localDir, vaultDir} {
+		if dir == "" {
+			continue
+		}
+		p := filepath.Join(dir, safe)
+		if err := os.Remove(p); err == nil {
+			removed = true
+		}
+	}
+	if !removed {
+		return errors.New("file backup tidak ditemukan")
+	}
+	return nil
+}
+
+// ===== Operasi Laporan & Profil Aktif =====
+
+// GetReport mencari laporan berdasarkan ID pada profil aktif.
 func (s *Store) GetReport(id string) (model.MonthlyReport, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -371,7 +1130,7 @@ func (s *Store) GetReport(id string) (model.MonthlyReport, bool) {
 	return model.MonthlyReport{}, false
 }
 
-// UpdateProfile memperbarui profil pegawai, pejabat penilai, atasan, dan SK header.
+// UpdateProfile memperbarui profil pegawai, pejabat penilai, atasan, dan SK header pada profil aktif.
 func (s *Store) UpdateProfile(profile model.PegawaiProfile, pejabat model.PejabatInfo, atasan model.PejabatInfo, sk model.SKHeader, syncActive bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -393,7 +1152,7 @@ func (s *Store) UpdateProfile(profile model.PegawaiProfile, pejabat model.Pejaba
 	return s.saveLocked()
 }
 
-// UpdateMaster memperbarui daftar Master Indikator & Kegiatan.
+// UpdateMaster memperbarui daftar Master Indikator & Kegiatan pada profil aktif.
 func (s *Store) UpdateMaster(indikator []model.Indikator, applyToActive bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -401,7 +1160,6 @@ func (s *Store) UpdateMaster(indikator []model.Indikator, applyToActive bool) er
 	if applyToActive {
 		for i := range s.data.Reports {
 			if s.data.Reports[i].ID == s.data.ActiveReportID {
-				// Pertahankan realisasi yang sudah diisi jika kodenya cocok
 				oldReal := map[string]struct{ r, ak float64 }{}
 				for _, ind := range s.data.Reports[i].Indikator {
 					for _, k := range ind.Kegiatan {
@@ -437,7 +1195,7 @@ func (s *Store) UpdatePromptConfig(cfg model.PromptConfig) error {
 	return s.saveLocked()
 }
 
-// CreateReport membuat laporan bulanan baru dari Master atau duplikasi dari laporan lain.
+// CreateReport membuat laporan bulanan baru dari Master atau duplikasi dari laporan lain pada profil aktif.
 func (s *Store) CreateReport(tahun, bulan int, cloneFromID string, copyRealisasi bool) (model.MonthlyReport, error) {
 	if bulan < 1 || bulan > 12 {
 		return model.MonthlyReport{}, errors.New("bulan harus di antara 1 sampai 12")
@@ -523,7 +1281,7 @@ func (s *Store) CreateReport(tahun, bulan int, cloneFromID string, copyRealisasi
 	return calc.CloneReport(rep), nil
 }
 
-// SaveReport menyimpan perubahan pada laporan bulanan (dan opsional memperbarui master).
+// SaveReport menyimpan perubahan pada laporan bulanan profil aktif (dan opsional memperbarui master).
 func (s *Store) SaveReport(rep model.MonthlyReport, alsoUpdateMaster bool) (model.MonthlyReport, error) {
 	if rep.Bulan < 1 || rep.Bulan > 12 {
 		return model.MonthlyReport{}, errors.New("bulan harus di antara 1 sampai 12")
@@ -577,7 +1335,7 @@ func (s *Store) SaveReport(rep model.MonthlyReport, alsoUpdateMaster bool) (mode
 	return calc.CloneReport(rep), nil
 }
 
-// DeleteReport menghapus laporan berdasarkan ID.
+// DeleteReport menghapus laporan berdasarkan ID pada profil aktif.
 func (s *Store) DeleteReport(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -601,7 +1359,7 @@ func (s *Store) DeleteReport(id string) error {
 	return s.saveLocked()
 }
 
-// SetActiveReport menetapkan ID laporan aktif.
+// SetActiveReport menetapkan ID laporan aktif pada profil aktif.
 func (s *Store) SetActiveReport(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -614,7 +1372,7 @@ func (s *Store) SetActiveReport(id string) error {
 	return errors.New("laporan tidak ditemukan")
 }
 
-// UpdatePrintConfig menyimpan preferensi ukuran kertas, orientasi, dan skala cetak secara persisten.
+// UpdatePrintConfig menyimpan preferensi ukuran kertas, orientasi, skala cetak, dan tema secara persisten.
 func (s *Store) UpdatePrintConfig(cfg model.PrintConfig) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -648,7 +1406,7 @@ func (s *Store) MarkUpdateChecked(checkedAt string) error {
 }
 
 // SyncMasterAndProfileToReports menyinkronkan profil, pejabat penilai, atasan, kop SK,
-// dan opsional template Master Indikator/Kegiatan (tanpa menghapus realisasi yang sudah diisi).
+// dan opsional template Master Indikator/Kegiatan pada profil aktif (tanpa menghapus realisasi yang sudah diisi).
 func (s *Store) SyncMasterAndProfileToReports(scope string, includeMasterKegiatan bool) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -695,43 +1453,52 @@ func (s *Store) SyncMasterAndProfileToReports(scope string, includeMasterKegiata
 	return count, nil
 }
 
-// NormalizeAllToStandards merapikan profil, pejabat penilai, atasan, master, dan seluruh laporan
-// ke kaidah baku KBBI (EYD V) & BKN/ANRI lalu menyimpannya secara persisten ke pkp_data.json.
+// NormalizeAllToStandards merapikan seluruh profil pegawai, master, dan laporan tersimpan
+// ke kaidah baku KBBI (EYD V) & BKN/ANRI lalu menyimpannya secara persisten.
 func (s *Store) NormalizeAllToStandards() (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.syncTopLevelToActiveProfileLocked()
 	now := time.Now().Format(time.RFC3339)
 
-	s.data.Profile.Nama = standards.FormatPersonNameEYD(s.data.Profile.Nama)
-	s.data.Profile.NIP = standards.FormatNIPBKN(s.data.Profile.NIP, false)
-	s.data.Profile.PangkatGol = standards.FormatPangkatBKN(s.data.Profile.PangkatGol)
-	s.data.Profile.Jabatan = standards.FormatTitleEYD(s.data.Profile.Jabatan)
-	s.data.Profile.UnitKerja = standards.FormatTitleEYD(s.data.Profile.UnitKerja)
-	s.data.Profile.UnitKerjaSingkat = standards.FormatTitleEYD(s.data.Profile.UnitKerjaSingkat)
-	s.data.Profile.Kota = standards.FormatTitleEYD(s.data.Profile.Kota)
-
-	s.data.PejabatPenilai.Nama = standards.FormatPersonNameEYD(s.data.PejabatPenilai.Nama)
-	s.data.PejabatPenilai.NIP = standards.FormatNIPBKN(s.data.PejabatPenilai.NIP, false)
-	s.data.AtasanPenilai.Nama = standards.FormatPersonNameEYD(s.data.AtasanPenilai.Nama)
-	s.data.AtasanPenilai.NIP = standards.FormatNIPBKN(s.data.AtasanPenilai.NIP, false)
-
-	for i := range s.data.MasterIndikator {
-		ind := &s.data.MasterIndikator[i]
-		ind.Nama = standards.FormatTitleEYD(ind.Nama)
-		ind.SasaranKegiatan = standards.FormatTitleEYD(ind.SasaranKegiatan)
-		ind.PKSatuan = standards.FormatUnitLabel(ind.PKSatuan, true)
-		for j := range ind.Kegiatan {
-			ind.Kegiatan[j].Uraian = standards.FormatSentenceKBBI(ind.Kegiatan[j].Uraian)
-			ind.Kegiatan[j].Satuan = standards.FormatUnitLabel(ind.Kegiatan[j].Satuan, false)
-		}
-	}
-
 	count := 0
-	for i := range s.data.Reports {
-		s.data.Reports[i] = standards.NormalizeReport(s.data.Reports[i])
-		s.data.Reports[i].UpdatedAt = now
-		count++
+	for pi := range s.data.Profiles {
+		ws := &s.data.Profiles[pi]
+		ws.Profile.Nama = standards.FormatPersonNameEYD(ws.Profile.Nama)
+		ws.Profile.NIP = standards.FormatNIPBKN(ws.Profile.NIP, false)
+		ws.Profile.PangkatGol = standards.FormatPangkatBKN(ws.Profile.PangkatGol)
+		ws.Profile.Jabatan = standards.FormatTitleEYD(ws.Profile.Jabatan)
+		ws.Profile.UnitKerja = standards.FormatTitleEYD(ws.Profile.UnitKerja)
+		ws.Profile.UnitKerjaSingkat = standards.FormatTitleEYD(ws.Profile.UnitKerjaSingkat)
+		ws.Profile.Kota = standards.FormatTitleEYD(ws.Profile.Kota)
+		if ws.Profile.Nama != "" {
+			ws.Label = ws.Profile.Nama
+		}
+		ws.PejabatPenilai.Nama = standards.FormatPersonNameEYD(ws.PejabatPenilai.Nama)
+		ws.PejabatPenilai.NIP = standards.FormatNIPBKN(ws.PejabatPenilai.NIP, false)
+		ws.AtasanPenilai.Nama = standards.FormatPersonNameEYD(ws.AtasanPenilai.Nama)
+		ws.AtasanPenilai.NIP = standards.FormatNIPBKN(ws.AtasanPenilai.NIP, false)
+
+		for i := range ws.MasterIndikator {
+			ind := &ws.MasterIndikator[i]
+			ind.Nama = standards.FormatTitleEYD(ind.Nama)
+			ind.SasaranKegiatan = standards.FormatTitleEYD(ind.SasaranKegiatan)
+			ind.PKSatuan = standards.FormatUnitLabel(ind.PKSatuan, true)
+			for j := range ind.Kegiatan {
+				ind.Kegiatan[j].Uraian = standards.FormatSentenceKBBI(ind.Kegiatan[j].Uraian)
+				ind.Kegiatan[j].Satuan = standards.FormatUnitLabel(ind.Kegiatan[j].Satuan, false)
+			}
+		}
+
+		for i := range ws.Reports {
+			ws.Reports[i] = standards.NormalizeReport(ws.Reports[i])
+			ws.Reports[i].UpdatedAt = now
+			count++
+		}
+		ws.UpdatedAt = now
 	}
+
+	s.loadActiveProfileToTopLevelLocked()
 	s.data.PrintConfig.WritingStandard = "kbbi_bkn"
 	s.data.UpdateConfig.LastSyncedAt = now
 	if err := s.saveLocked(); err != nil {
@@ -740,25 +1507,11 @@ func (s *Store) NormalizeAllToStandards() (int, error) {
 	return count, nil
 }
 
-// Restore mengganti seluruh database dari payload backup JSON.
+// Restore mengganti seluruh database dari payload backup JSON (kompatibilitas langsung).
 func (s *Store) Restore(d model.AppData) error {
-	if len(d.Reports) == 0 && len(d.MasterIndikator) == 0 {
-		return errors.New("file backup tidak valid atau kosong")
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return err
 	}
-	if strings.TrimSpace(d.PromptConfig.CustomSystemRules) == "" {
-		d.PromptConfig.CustomSystemRules = DefaultSystemRules
-	}
-	d.PrintConfig = NormalizePrintConfig(d.PrintConfig)
-	d.UpdateConfig = NormalizeUpdateConfig(d.UpdateConfig)
-	if d.Version < 2 {
-		d.Version = 2
-	}
-	if d.ActiveReportID == "" && len(d.Reports) > 0 {
-		d.ActiveReportID = d.Reports[0].ID
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.data = d
-	s.sortReportsLocked()
-	return s.saveLocked()
+	return s.RestoreFromBytes(raw)
 }

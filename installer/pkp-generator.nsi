@@ -5,7 +5,7 @@ Unicode True
 !include "MUI2.nsh"
 
 !define PRODUCT_NAME "PKP Generator"
-!define PRODUCT_VERSION "1.4.0"
+!define PRODUCT_VERSION "1.5.0"
 !define PRODUCT_PUBLISHER "Pengadilan Negeri Pagar Alam Kelas II"
 !define PRODUCT_WEB_SITE "https://github.com/elzerl/pkp-generator-windows"
 !define PRODUCT_EXE "PKP-Generator.exe"
@@ -28,7 +28,7 @@ ShowUnInstDetails show
 
 ; Welcome & Finish pages
 !define MUI_WELCOMEPAGE_TITLE "Selamat Datang di Setup ${PRODUCT_NAME} v${PRODUCT_VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Wizard ini akan memasang ${PRODUCT_NAME} di komputer Anda.$\r$\n$\r$\nFitur v${PRODUCT_VERSION}:$\r$\n• Ikon aplikasi resmi di Explorer, Desktop & Taskbar$\r$\n• Notifikasi update otomatis yang jelas di layar utama$\r$\n• Perbaikan kolom & tema warna modern Excel (PK, REKAP, PCKA.SDMA)$\r$\n$\r$\nData laporan lokal Anda (pkp_data.json) tetap aman saat upgrade."
+!define MUI_WELCOMEPAGE_TEXT "Wizard ini akan memasang ${PRODUCT_NAME} di komputer Anda.$\r$\n$\r$\nFitur v${PRODUCT_VERSION}:$\r$\n• Multi-Profil Pegawai (kelola banyak user laporan dalam 1 aplikasi)$\r$\n• Backup Bulanan Otomatis & Vault Persisten (%APPDATA%\PKPGenerator\Backups)$\r$\n• Print Excel tinggi bebas multi-lembar + header otomatis berulang$\r$\n• Ikon aplikasi resmi Win32 & notifikasi update otomatis$\r$\n$\r$\nData laporan (pkp_data.json) dan Vault Backup tetap aman saat upgrade."
 
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${PRODUCT_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Jalankan ${PRODUCT_NAME} sekarang"
@@ -46,7 +46,7 @@ ShowUnInstDetails show
 !insertmacro MUI_LANGUAGE "Indonesian"
 
 ; Version resource metadata
-VIProductVersion "1.4.0.0"
+VIProductVersion "1.5.0.0"
 VIAddVersionKey /LANG=${LANG_INDONESIAN} "ProductName" "${PRODUCT_NAME}"
 VIAddVersionKey /LANG=${LANG_INDONESIAN} "CompanyName" "${PRODUCT_PUBLISHER}"
 VIAddVersionKey /LANG=${LANG_INDONESIAN} "FileDescription" "Installer ${PRODUCT_NAME}"

@@ -82,10 +82,14 @@ func main() {
 	}
 
 	baseDir := *dataDirFlag
+	vaultDir := store.ResolvePersistentVaultDir()
 	if baseDir == "" {
 		baseDir = store.ResolveBaseDir()
+	} else {
+		// Isolasi eksplisit bila user/test memberikan flag --data-dir
+		vaultDir = ""
 	}
-	st, err := store.Open(baseDir)
+	st, err := store.OpenWithVault(baseDir, vaultDir, updater.CurrentVersion)
 	if err != nil {
 		log.Fatalf("Gagal membuka penyimpanan lokal: %v", err)
 	}

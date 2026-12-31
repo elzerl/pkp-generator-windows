@@ -89,7 +89,7 @@ type PromptConfig struct {
 type PrintConfig struct {
 	PaperSize       string `json:"paper_size"`       // "folio" | "a4"
 	Orientation     string `json:"orientation"`      // "landscape" | "portrait"
-	FitMode         string `json:"fit_mode"`         // "fit_one_page" | "fit_width"
+	FitMode         string `json:"fit_mode"`         // "fit_width" | "auto" | "fit_one_page"
 	WritingStandard string `json:"writing_standard"` // "kbbi_bkn" | "raw"
 	ExcelTheme      string `json:"excel_theme"`      // "modern_navy" | "classic_bw"
 }
@@ -138,19 +138,70 @@ type UpdateCheckResult struct {
 	Source          string   `json:"source"`
 }
 
-// AppData adalah struktur database JSON portabel lokal aplikasi.
-type AppData struct {
-	Version         int             `json:"version"`
+// ProfileWorkspace menyimpan ruang kerja lengkap satu pegawai (profil, pejabat, master, dan seluruh laporan bulanannya).
+type ProfileWorkspace struct {
+	ID              string          `json:"id"`
+	Label           string          `json:"label"`
 	Profile         PegawaiProfile  `json:"profile"`
 	PejabatPenilai  PejabatInfo     `json:"pejabat_penilai"`
 	AtasanPenilai   PejabatInfo     `json:"atasan_penilai"`
 	SKHeader        SKHeader        `json:"sk_header"`
 	MasterIndikator []Indikator     `json:"master_indikator"`
-	PromptConfig    PromptConfig    `json:"prompt_config"`
-	PrintConfig     PrintConfig     `json:"print_config"`
-	UpdateConfig    UpdateConfig    `json:"update_config"`
 	Reports         []MonthlyReport `json:"reports"`
 	ActiveReportID  string          `json:"active_report_id"`
+	CreatedAt       string          `json:"created_at"`
+	UpdatedAt       string          `json:"updated_at"`
+}
+
+// ProfileSummary menyajikan ringkasan daftar profil pegawai untuk switcher sidebar & tab kelola profil.
+type ProfileSummary struct {
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Nama        string `json:"nama"`
+	NIP         string `json:"nip"`
+	Jabatan     string `json:"jabatan"`
+	UnitKerja   string `json:"unit_kerja"`
+	ReportCount int    `json:"report_count"`
+	Active      bool   `json:"active"`
+}
+
+// BackupMeta menyimpan metadata file snapshot backup bulanan / pra-update / manual.
+type BackupMeta struct {
+	ID           string `json:"id"`
+	Filename     string `json:"filename"`
+	Kind         string `json:"kind"` // "monthly" | "pre-update" | "pre-restore" | "manual"
+	Period       string `json:"period"`
+	AppVersion   string `json:"app_version"`
+	Note         string `json:"note"`
+	CreatedAt    string `json:"created_at"`
+	ProfileCount int    `json:"profile_count"`
+	ReportCount  int    `json:"report_count"`
+	SizeBytes    int64  `json:"size_bytes"`
+	Location     string `json:"location"` // "vault" | "local"
+}
+
+// BackupEnvelope membungkus snapshot AppData lengkap beserta metadata backup.
+type BackupEnvelope struct {
+	Meta BackupMeta `json:"meta"`
+	Data AppData    `json:"data"`
+}
+
+// AppData adalah struktur database JSON portabel lokal aplikasi.
+// Field top-level selalu disinkronkan dengan profil aktif demi kompatibilitas mundur penuh.
+type AppData struct {
+	Version         int                `json:"version"`
+	ActiveProfileID string             `json:"active_profile_id"`
+	Profiles        []ProfileWorkspace `json:"profiles"`
+	Profile         PegawaiProfile     `json:"profile"`
+	PejabatPenilai  PejabatInfo        `json:"pejabat_penilai"`
+	AtasanPenilai   PejabatInfo        `json:"atasan_penilai"`
+	SKHeader        SKHeader           `json:"sk_header"`
+	MasterIndikator []Indikator        `json:"master_indikator"`
+	PromptConfig    PromptConfig       `json:"prompt_config"`
+	PrintConfig     PrintConfig        `json:"print_config"`
+	UpdateConfig    UpdateConfig       `json:"update_config"`
+	Reports         []MonthlyReport    `json:"reports"`
+	ActiveReportID  string             `json:"active_report_id"`
 }
 
 // KegiatanSummary menyimpan hasil hitung satu baris kegiatan.

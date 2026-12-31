@@ -75,6 +75,7 @@ type styles struct {
 
 func boolPtr(b bool) *bool        { return &b }
 func intPtr(i int) *int           { return &i }
+func uintPtr(u uint) *uint        { return &u }
 func floatPtr(f float64) *float64 { return &f }
 func strPtr(s string) *string     { return &s }
 
@@ -92,10 +93,12 @@ func normalizePrintConfig(cfg model.PrintConfig) model.PrintConfig {
 		cfg.Orientation = "landscape"
 	}
 	switch strings.ToLower(strings.TrimSpace(cfg.FitMode)) {
-	case "fit_width":
-		cfg.FitMode = "fit_width"
-	default:
+	case "fit_one_page":
 		cfg.FitMode = "fit_one_page"
+	case "auto":
+		cfg.FitMode = "auto"
+	default:
+		cfg.FitMode = "fit_width"
 	}
 	switch strings.ToLower(strings.TrimSpace(cfg.WritingStandard)) {
 	case "raw":
@@ -118,19 +121,37 @@ func applyPageSetup(f *excelize.File, sh string, cfg model.PrintConfig) {
 	if cfg.PaperSize == "a4" {
 		paperSize = 9 // A4 (210 x 297 mm)
 	}
-	fitHeight := 1
-	if cfg.FitMode == "fit_width" {
-		fitHeight = 0
+	switch cfg.FitMode {
+	case "auto":
+		_ = f.SetSheetProps(sh, &excelize.SheetPropsOptions{
+			FitToPage: boolPtr(false),
+		})
+		_ = f.SetPageLayout(sh, &excelize.PageLayoutOptions{
+			Size:        intPtr(paperSize),
+			Orientation: strPtr(cfg.Orientation),
+			AdjustTo:    uintPtr(100),
+		})
+	case "fit_one_page":
+		_ = f.SetSheetProps(sh, &excelize.SheetPropsOptions{
+			FitToPage: boolPtr(true),
+		})
+		_ = f.SetPageLayout(sh, &excelize.PageLayoutOptions{
+			Size:        intPtr(paperSize),
+			Orientation: strPtr(cfg.Orientation),
+			FitToWidth:  intPtr(1),
+			FitToHeight: intPtr(1),
+		})
+	default: // "fit_width": lebar 1 halaman, tinggi TIDAK dikunci (otomatis multi-lembar)
+		_ = f.SetSheetProps(sh, &excelize.SheetPropsOptions{
+			FitToPage: boolPtr(true),
+		})
+		_ = f.SetPageLayout(sh, &excelize.PageLayoutOptions{
+			Size:        intPtr(paperSize),
+			Orientation: strPtr(cfg.Orientation),
+			FitToWidth:  intPtr(1),
+			FitToHeight: intPtr(0),
+		})
 	}
-	_ = f.SetSheetProps(sh, &excelize.SheetPropsOptions{
-		FitToPage: boolPtr(true),
-	})
-	_ = f.SetPageLayout(sh, &excelize.PageLayoutOptions{
-		Size:        intPtr(paperSize),
-		Orientation: strPtr(cfg.Orientation),
-		FitToWidth:  intPtr(1),
-		FitToHeight: intPtr(fitHeight),
-	})
 	_ = f.SetPageMargins(sh, &excelize.PageLayoutMarginsOptions{
 		Left:         floatPtr(0.45),
 		Right:        floatPtr(0.45),
@@ -645,6 +666,23 @@ func GenerateWorkbook(report model.MonthlyReport, printCfg model.PrintConfig) (*
 			Name:     "_xlnm.Print_Area",
 			RefersTo: pa.ref,
 			Scope:    pa.scope,
+		}); err != nil {
+			return nil, err
+		}
+	}
+
+	// Ulang header tabel otomatis pada halaman cetak ke-2 dst. (multi-lembar)
+	for _, pt := range []struct {
+		scope string
+		ref   string
+	}{
+		{sheetPK, "PK!$10:$12"},
+		{sheetRekap, "REKAP!$8:$9"},
+	} {
+		if err := f.SetDefinedName(&excelize.DefinedName{
+			Name:     "_xlnm.Print_Titles",
+			RefersTo: pt.ref,
+			Scope:    pt.scope,
 		}); err != nil {
 			return nil, err
 		}

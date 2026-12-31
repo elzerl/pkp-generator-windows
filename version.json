@@ -1,18 +1,17 @@
 {
-  "version": "1.4.0",
-  "released_at": "2026-12-30",
+  "version": "1.5.0",
+  "released_at": "2026-12-31",
   "download_url": "https://github.com/elzerl/pkp-generator-windows/raw/main/release/PKP-Generator.exe",
-  "sha256": "0cca214ee289e8d2a004addcb5da50412f1d459ea854ee9c54ba4aa80a3cd682",
-  "size_bytes": 12637184,
+  "sha256": "d3da5c353bb673f942f4fe6118cae58d6b67b9d34fb151ca04634e7bfaccf35c",
+  "size_bytes": 12741120,
   "setup_url": "https://github.com/elzerl/pkp-generator-windows/raw/main/release/PKP-Generator-Setup.exe",
-  "setup_sha256": "a35a6d99dcb7e1f161e04aa59c2f172354ab404df744e99455329dfb73cdf844",
-  "setup_size_bytes": 4099216,
+  "setup_sha256": "825bda691ae0a7913eb2f2d851ec68916336bc5a2c908ab6a9e55a64e4c36a8f",
+  "setup_size_bytes": 4127259,
   "changelog": [
-    "Menyediakan installer resmi Windows PKP-Generator-Setup.exe (NSIS Modern UI 2 Bahasa Indonesia, shortcut Desktop & Start Menu berikon resmi, Registry Uninstall HKCU tanpa hak Admin, refresh icon cache Explorer, serta data pkp_data.json aman saat upgrade/uninstall).",
-    "Memperbaiki format ikon Windows .exe menjadi 32-bit BGRA BMP DIB (16×16 hingga 128×128, planes=1) + PNG (256×256) agar tampil tajam di Explorer, Desktop, Taskbar, dan title bar — dilengkapi fallback LoadImageW dan penerapan ulang setelah Edge selesai memuat.",
-    "Menambahkan pengambilalihan instance versi lama otomatis saat aplikasi dibuka ulang, header no-cache untuk seluruh aset UI/ikon, dan urutan favicon ICO/PNG terlebih dahulu.",
-    "Memperkuat notifikasi update UI: tombol pill status update selalu terlihat di Topbar (berdenyut kuning saat ada rilis baru), modal notifikasi pembaruan otomatis saat startup lengkap dengan changelog dan tombol Unduh Setup Installer, pengecekan ulang tiap 30 menit, serta fallback 3 sumber GitHub (raw -> API tanpa cache -> jsDelivr).",
-    "Memperbaiki kolom & tata letak sheet PK (identitas C1:G5 tidak meluber ke bulan JAN, Kop SK O1:T4, spacer judul baris 6, T10:T11 PAGU ANGGARAN, C12:D12 nomor (3), bulan 3 huruf seragam JAN–DES, format 0% & #,##0, simbol ✓/–, tanda tangan simetris B:D vs L:T) serta tombol Hitung Target dari Kegiatan.",
-    "Memperbarui tema warna Excel dengan font Calibri dan 2 tema persisten: Modern Navy & Emas (default — Navy #1B365D, Warm Gold #FEF3C7/#FDE68A, Emerald #DCFCE7, zebra striping halus) dan Klasik Hemat Tinta."
+    "Menambahkan fitur Multi-Profil Pegawai (beda user laporan) dengan workspace terpisah penuh: identitas pegawai, pejabat penilai, atasan penilai, kop SK, master kegiatan/indikator, serta seluruh arsip laporan bulanan masing-masing. Lengkap dengan pemilih profil cepat di Sidebar, modal Tambah Pegawai Baru (kosong atau salin template), Duplikasi, dan Hapus profil.",
+    "Menambahkan Backup Data Bulanan Otomatis & Vault Persisten lintas pembaruan (%APPDATA%\\PKPGenerator\\Backups): setiap penyimpanan mencerminkan snapshot latest_auto_backup.json dan monthly_YYYY-MM.json, pembaruan aplikasi otomatis membuat backup pra-update, restore otomatis membuat backup pra-restore, dan aplikasi otomatis memulihkan data dari Vault bila dipindahkan atau diinstal ulang.",
+    "Membuka kunci tinggi halaman cetak Excel (FitMode default fit_width: FitToWidth=1, FitToHeight=0) agar laporan panjang bebas terbagi ke beberapa lembar secara rapi, menambahkan opsi skala bebas 100% (auto) di samping opsi opsional 1 halaman, serta memasang Print_Titles agar header tabel berulang otomatis pada tiap halaman sheet PK dan REKAP.",
+    "Menambahkan panduan ringkas di dalam aplikasi (Tab Profil & Data PK) mengenai penentuan target tahunan Perjanjian Kinerja di awal tahun dan cara pembagian ke target bulanan PCKA.SDMA.",
+    "Migrasi otomatis skema database v2 → v3 tanpa kehilangan data: laporan lama dibungkus menjadi profil pertama (pegawai-1) dan pengaturan cetak lama fit_one_page otomatis disesuaikan ke fit_width."
   ]
 }

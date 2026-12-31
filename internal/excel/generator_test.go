@@ -217,6 +217,54 @@ func TestGenerateWorkbookRawModePreservesInputAndA4(t *testing.T) {
 	}
 }
 
+func TestUnlockedHeightMultiPageAndAutoMode(t *testing.T) {
+	data := store.DefaultAppData()
+	rep := data.Reports[0]
+
+	// Default FitMode kosong -> dinormalisasi ke fit_width (FitToWidth=1, FitToHeight=0 = tidak dikunci)
+	f, err := GenerateWorkbook(rep, model.PrintConfig{PaperSize: "folio", Orientation: "landscape"})
+	if err != nil {
+		t.Fatalf("GenerateWorkbook failed: %v", err)
+	}
+	for _, sh := range f.GetSheetList() {
+		props, _ := f.GetSheetProps(sh)
+		if props.FitToPage == nil || !*props.FitToPage {
+			t.Fatalf("%s expected FitToPage=true", sh)
+		}
+		layout, _ := f.GetPageLayout(sh)
+		if layout.FitToWidth == nil || *layout.FitToWidth != 1 {
+			t.Fatalf("%s expected FitToWidth=1, got %v", sh, layout.FitToWidth)
+		}
+		if layout.FitToHeight == nil || *layout.FitToHeight != 0 {
+			t.Fatalf("%s expected FitToHeight=0 (unlocked), got %v", sh, layout.FitToHeight)
+		}
+	}
+	foundPKTitle, foundRekapTitle := false, false
+	for _, dn := range f.GetDefinedName() {
+		if dn.Name == "_xlnm.Print_Titles" && dn.Scope == "PK" && dn.RefersTo == "PK!$10:$12" {
+			foundPKTitle = true
+		}
+		if dn.Name == "_xlnm.Print_Titles" && dn.Scope == "REKAP" && dn.RefersTo == "REKAP!$8:$9" {
+			foundRekapTitle = true
+		}
+	}
+	_ = f.Close()
+	if !foundPKTitle || !foundRekapTitle {
+		t.Fatalf("missing Print_Titles defined names: PK=%v REKAP=%v", foundPKTitle, foundRekapTitle)
+	}
+
+	// Mode "auto": FitToPage=false (bebas lebar & tinggi pada 100%)
+	fAuto, err := GenerateWorkbook(rep, model.PrintConfig{PaperSize: "a4", Orientation: "portrait", FitMode: "auto"})
+	if err != nil {
+		t.Fatalf("GenerateWorkbook auto failed: %v", err)
+	}
+	defer func() { _ = fAuto.Close() }()
+	props, _ := fAuto.GetSheetProps("PCKA.SDMA")
+	if props.FitToPage != nil && *props.FitToPage {
+		t.Fatalf("expected FitToPage=false in auto mode")
+	}
+}
+
 func excelizeCol(n int) (string, error) {
 	res := ""
 	for n > 0 {

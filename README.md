@@ -2,43 +2,43 @@
 
 Aplikasi desktop Windows berbasis **Go + Offline Web UI + `excelize/v2`** untuk menghasilkan laporan bulanan **Penilaian Kinerja Pegawai (PKP)** resmi sesuai format **Lampiran Keputusan Sekretaris Mahkamah Agung RI No. 578/SEK/SK/VIII/2020** (studi kasus awal: **Pengadilan Negeri Pagar Alam Kelas II**).
 
-## Unduh Cepat (v1.4.0)
+## Unduh Cepat (v1.5.0)
 
 | Paket | Ukuran | Keterangan | Tautan Unduh |
 | :--- | :--- | :--- | :--- |
-| **`PKP-Generator-Setup.exe`** *(Disarankan)* | **~4,0 MB** | Installer resmi Windows (NSIS Bahasa Indonesia, shortcut Desktop & Start Menu berikon resmi, tidak butuh hak Administrator, aman untuk upgrade) | [Download Setup Installer](release/PKP-Generator-Setup.exe) |
-| **`PKP-Generator.exe`** | **~12,6 MB** | Versi portabel satu file (langsung jalankan tanpa instalasi) | [Download Portable EXE](release/PKP-Generator.exe) |
+| **`PKP-Generator-Setup.exe`** *(Disarankan)* | **~4,1 MB** | Installer resmi Windows (NSIS Bahasa Indonesia, shortcut Desktop & Start Menu berikon resmi, tidak butuh hak Administrator, data & Backup Vault aman saat upgrade) | [Download Setup Installer](release/PKP-Generator-Setup.exe) |
+| **`PKP-Generator.exe`** | **~12,7 MB** | Versi portabel satu file (langsung jalankan tanpa instalasi) | [Download Portable EXE](release/PKP-Generator.exe) |
 
-## Fitur Terbaru (v1.4.0)
+## Fitur Terbaru (v1.5.0)
 
-- **Windows Setup Installer (`PKP-Generator-Setup.exe`)**:
-  - Memasang ke `%LOCALAPPDATA%\PKP Generator` (tanpa meminta hak Administrator).
-  - Membuat shortcut **Desktop** & **Start Menu** dengan ikon resmi, entri *Apps & Features* (`HKCU\...\Uninstall`), dan menyegarkan cache ikon Windows Explorer otomatis (`SHChangeNotify`).
-  - Saat upgrade maupun uninstall, database lokal **`pkp_data.json`** dan folder **`Output_Laporan`** tetap terlindungi.
-- **Perbaikan Ikon Aplikasi Windows (Win32 BMP DIB + PNG)**:
-  - File `app.ico` kini dikodekan sesuai standar Win32: **6 frame BMP DIB 32-bit BGRA bottom-up + AND mask** (`16×16` sampai `128×128`, `planes=1`) + **PNG `256×256`**, sehingga tampil tajam di Windows Explorer, Desktop, Taskbar, dan title bar jendela.
-  - Dilengkapi fallback `LoadImageW`, pengiriman `ICON_SMALL2`, dan penerapan ulang ikon setelah halaman Edge selesai dimuat.
-- **Notifikasi Update Lebih Jelas & Anti-Cache**:
-  - **Pill status update di Topbar** selalu tampil (`⏳ Cek Update...` / `✓ v1.4.0 Terbaru` / **`🔔 Update vX.Y.Z!`** berdenyut / `⚠️ Update Offline`).
-  - **Modal notifikasi pembaruan otomatis** menampilkan perbandingan versi, changelog lengkap, tombol **Sinkronkan & Update Otomatis**, dan **Unduh Setup Installer (.exe)**.
-  - Pengecekan otomatis memakai 3 jalur fallback (`raw.githubusercontent.com` → `api.github.com` tanpa cache CDN → `cdn.jsdelivr.net`), dicek saat startup & setiap 30 menit.
-  - Pengambilalihan otomatis apabila masih ada server `PKP-Generator.exe` versi lama aktif di port `18420`, serta header `no-cache` untuk seluruh file UI/ikon.
-- **Perbaikan Kolom Sheet `PK` & Tema Warna Excel Baru**:
-  - Sheet **`PK`**: identitas pegawai rapi di `A1:G5` (tidak meluber ke kolom `JAN`), kop SK di `O1:T4`, spacer baris 6, merge `T10:T11` (`PAGU ANGGARAN (dalam rupiah)`), merge `C12:D12` (`(3)`), label bulan 3 huruf baku `JAN–DES`, format `0"%"` pada Target Mutu & `#,##0` pada Target Kuantitas, simbol `✓`/`–`, tanda tangan simetris `B:D` vs `L:T`, serta tombol **⚡ Hitung Target dari Kegiatan**.
-  - Font **`Calibri`** dengan **2 tema persisten** (dapat dipilih di tab Laporan Bulanan):
-    - **Modern Navy & Emas** *(default)*: header Deep Navy `#1B365D`, nomor kolom `#D9E2EC`, banner Warm Gold `#FEF3C7` / `#FDE68A`, subtotal `#EBF4FF`, predikat & centang Emerald `#DCFCE7`, zebra striping halus `#F8FAFC`.
-    - **Klasik Hemat Tinta**: monokrom bersih untuk cetak hitam-putih.
+- **Multi-Profil Pegawai (Beda User Laporan)**:
+  - Satu aplikasi kini dapat mengelola banyak pegawai sekaligus dengan *workspace* terpisah: identitas pegawai, pejabat penilai, atasan penilai, kop SK, master kegiatan/indikator, dan riwayat laporan bulanan masing-masing.
+  - **Pemilih Profil Cepat di Sidebar** + badge profil aktif di Topbar.
+  - Di tab **Profil & Data PK**: tambah pegawai baru (mulai kosong atau salin template kegiatan dari pegawai lain), duplikasi profil, pindah profil aktif, atau hapus profil.
+- **Backup Bulanan Otomatis & Vault Persisten Lintas Update**:
+  - Setiap kali data disimpan, aplikasi otomatis mencadangkan snapshot ke folder lokal dan **Vault Persisten Windows** (`%APPDATA%\PKPGenerator\Backups`) dalam format **`latest_auto_backup.json`** dan **`monthly_YYYY-MM.json`**.
+  - Saat melakukan pembaruan aplikasi otomatis, snapshot **`pre-update`** dibuat terlebih dahulu; saat memulihkan backup, snapshot **`pre-restore`** dibuat otomatis agar tidak ada data yang hilang.
+  - Jika aplikasi dipindah folder atau diinstal ulang lalu `pkp_data.json` belum ada, aplikasi **memulihkan otomatis seluruh profil & laporan dari Vault Persisten**.
+  - Kelola snapshot langsung dari tab **Backup & Update**: buat backup bulanan manual, unduh `.json` per snapshot, pulihkan (1 klik), atau hapus snapshot lama. Mendukung format `BackupEnvelope` baru maupun file backup mentah versi lama (`v1`/`v2`).
+- **Pengaturan Cetak Excel Multi-Lembar (Tinggi Tidak Di-Lock)**:
+  - Mode cetak default kini **`fit_width`** (`FitToWidth = 1`, **`FitToHeight = 0`**): lebar kolom pas 1 halaman kertas, sementara tinggi halaman **bebas mengikuti jumlah baris** ke beberapa lembar.
+  - Tersedia pula opsi **`auto`** (skala bebas 100%) dan opsi **`fit_one_page`** bila memang ingin memadatkan laporan pendek ke 1 lembar.
+  - Menambahkan **`Print_Titles`** otomatis sehingga judul kolom tabel terulang rapi di setiap lembar cetak pada sheet **`PK`** (baris 10–12) dan **`REKAP`** (baris 8–9).
+- **Panduan Perhitungan Target Tahunan & Bulanan**:
+  - Ditambahkan ringkasan panduan langsung di tab **Profil & Data PK** mengenai penentuan target di awal tahun dalam Perjanjian Kinerja (`PK`) dan pembagiannya ke target bulanan (`PCKA.SDMA`).
 
-## Panduan Singkat: Kolom `AK` & Tanggal Sheet `PK`
+## Panduan Singkat: Target Tahunan, `AK`, & Tanggal Sheet `PK`
 
-- **Kolom `AK` (Angka Kredit)**: khusus PNS pemangku **Jabatan Fungsional Tertentu (JFT)**. Untuk **Jabatan Pelaksana / JFU** (termasuk *Dokumentalis Hukum*) maupun Struktural, cukup diisi **`0`**. *(Tidak memengaruhi skor capaian bulanan.)*
-- **Tanggal Sheet `PK`**: **bersifat tahunan** (bukan tiap bulan) — dibuat 1 kali di awal tahun anggaran (mis. `Pagar Alam, 2 Januari 2026`). Ubah hanya apabila ada revisi PK, mutasi jabatan, atau pergantian pejabat penilai. Sebaliknya, `PCKA.SDMA` dan `REKAP` dibuat setiap bulan.
+- **Penentuan Target Tahunan vs Bulanan**: Target idealnya ditentukan **1 kali di awal tahun anggaran** bersama Pejabat Penilai dalam dokumen **Perjanjian Kinerja (`PK`)** (berdasarkan realisasi historis tahun sebelumnya, ABK, atau renstra/IKU). Target bulanan (`PCKA.SDMA`) dapat dibagi rata (`Target Tahunan ÷ Jumlah Bulan Aktif`) untuk kegiatan rutin, atau disesuaikan musiman untuk kegiatan fluktuatif (mis. perkara lalu lintas).
+- **Kolom `AK` (Angka Kredit)**: khusus PNS pemangku **Jabatan Fungsional Tertentu (JFT)**. Untuk **Jabatan Pelaksana / JFU** (termasuk *Dokumentalis Hukum*) maupun Struktural, cukup diisi **`0`**.
+- **Tanggal Sheet `PK`**: bersifat **tahunan** (dibuat 1 kali di awal tahun anggaran, mis. `Pagar Alam, 2 Januari 2026`). Ubah hanya bila ada revisi PK, mutasi, atau pergantian pejabat penilai.
 
-## Fitur Sebelumnya (v1.1.0 – v1.3.0)
+## Fitur Sebelumnya (v1.1.0 – v1.4.0)
 
-- Standar penulisan **KBBI (EYD V), Perka BKN No. 43/2007, & Peraturan ANRI No. 5/2021** (Title Case, gelar bertitik, tanda tangan tanpa garis bawah, `NIP 198405252012121010`, `Pengatur, II/c`).
-- Catatan kaki resmi bersih bebas `#DIV/0!` (termasuk penjelasan kolom `(8)` pada sheet `PK`).
-- **Easy Input Question Wizard** interaktif, **Folio (F4) / A4** persisten, jendela otomatis di tengah layar (`PerMonitorV2`), dan alur **Prompt Master AI**.
+- **Windows Setup Installer (`PKP-Generator-Setup.exe`)** + ikon Win32 tajam (6 frame BMP DIB 32-bit BGRA `16×16..128×128` + PNG `256×256`).
+- **Notifikasi Update UI & 3-Source Fallback**: pill status di Topbar + modal notifikasi otomatis dengan pengecekan tiap 30 menit (`raw.githubusercontent.com` → `api.github.com` → `cdn.jsdelivr.net`).
+- **Sheet `PK` & Tema Excel**: tata letak `PK` presisi, font `Calibri`, 2 tema persisten (**Modern Navy & Emas** default dan **Klasik Hemat Tinta**).
+- **Standar KBBI (EYD V), Perka BKN No. 43/2007, & Peraturan ANRI No. 5/2021**, catatan kaki bebas `#DIV/0!`, **Easy Input Question Wizard**, **Folio (F4) / A4**, jendela otomatis di tengah layar (`PerMonitorV2`), dan **Prompt Master AI**.
 
 ## Build dari Source Code
 

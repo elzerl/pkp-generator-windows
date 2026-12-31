@@ -1390,5 +1390,105 @@ code {
   margin-bottom: 5px;
 }
 
+/* Multi-profile switcher & backup vault styles */
+.sidebar-profile-box {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 9px 10px;
+  margin-bottom: 12px;
+}
+.sidebar-profile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin-bottom: 6px;
+}
+.btn-mini-add {
+  background: rgba(59, 130, 246, 0.28);
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  color: #dbeafe;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.btn-mini-add:hover {
+  background: rgba(59, 130, 246, 0.5);
+  color: #fff;
+}
+.sidebar-profile-select {
+  width: 100%;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sidebar-profile-select:focus {
+  outline: none;
+  border-color: #60a5fa;
+}
+
+.active-profile-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+  padding: 2px 9px;
+  border-radius: 999px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.vault-paths-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.vault-path-box {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 12px;
+  color: #14532d;
+  word-break: break-all;
+}
+.vault-path-box.local {
+  background: #f8fafc;
+  border-color: var(--border);
+  color: #334155;
+}
+.vault-path-box strong {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.bk-kind-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.bk-kind-monthly { background: #dbeafe; color: #1e40af; }
+.bk-kind-pre-update { background: #fef3c7; color: #92400e; }
+.bk-kind-pre-restore { background: #f3e8ff; color: #6b21a8; }
+.bk-kind-manual { background: #dcfce7; color: #166534; }
+
 
 

@@ -135,9 +135,11 @@
 
     if (tab === "ai") refreshPromptMaster();
     if (tab === "profil") refreshStandardsPreview();
+    if (tab === "riwayat") loadBackupsList();
   }
 
   function renderAll() {
+    renderProfilesUI();
     renderTopSelector();
     renderReportTab();
     renderMasterTab();
@@ -145,6 +147,8 @@
     renderHistoryAndSettingsTab();
     $("meta-data-path").textContent = state.data_path || "pkp_data.json";
     $("meta-output-dir").textContent = state.output_dir || "Output_Laporan";
+    if ($("meta-vault-dir")) $("meta-vault-dir").textContent = state.vault_dir || "—";
+    if ($("meta-backup-dir")) $("meta-backup-dir").textContent = state.backup_dir || "—";
   }
 
   function renderTopSelector() {
@@ -159,18 +163,20 @@
     });
     const active = getActiveReport();
     $("sidebar-active-period").textContent = active ? `${MONTHS[active.bulan]} ${active.tahun}` : "—";
-    const ver = state.app_version || "1.4.0";
+    const ver = state.app_version || "1.5.0";
     $("sidebar-version-badge").textContent = `v${ver}`;
     $("upd-current-ver").textContent = `v${ver}`;
-    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_one_page", writing_standard: "kbbi_bkn", excel_theme: "modern_navy" };
+    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_width", writing_standard: "kbbi_bkn", excel_theme: "modern_navy" };
     const paperLbl = pc.paper_size === "a4" ? "A4" : "Folio (F4)";
     const orientLbl = pc.orientation === "portrait" ? "Portrait" : "Landscape";
-    const fitLbl = pc.fit_mode === "fit_width" ? "Lebar 1 Halaman" : "1 Halaman Penuh";
+    const fitLbl = pc.fit_mode === "fit_one_page" ? "Paksa 1 Hal." : (pc.fit_mode === "auto" ? "Skala 100%" : "Tinggi Bebas");
     const stdLbl = pc.writing_standard === "raw" ? "Input Asli" : "KBBI/EYD V & BKN";
     const themeLbl = pc.excel_theme === "classic_bw" ? "Klasik Hemat Tinta" : "Modern Navy";
     $("sidebar-paper-pill").textContent = paperLbl;
     const sumEl = $("cfg-print-summary");
     if (sumEl) sumEl.textContent = `Format aktif: ${paperLbl} • ${orientLbl} • ${fitLbl} • ${stdLbl} • ${themeLbl}`;
+    const activeNama = (state.data.profile && state.data.profile.nama) || (active && active.pegawai && active.pegawai.nama) || "Pegawai";
+    if ($("topbar-profile-chip")) $("topbar-profile-chip").textContent = `👤 ${activeNama}`;
   }
 
   let qaBannerDismissedFor = "";
@@ -258,10 +264,10 @@
     $("rep-bulan").value = draftReport.bulan;
     $("rep-tahun").value = draftReport.tahun;
     $("rep-tanggal-ttd").value = draftReport.tanggal_ttd || "";
-    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_one_page", writing_standard: "kbbi_bkn", excel_theme: "modern_navy" };
+    const pc = state.data.print_config || { paper_size: "folio", orientation: "landscape", fit_mode: "fit_width", writing_standard: "kbbi_bkn", excel_theme: "modern_navy" };
     $("print-paper").value = pc.paper_size || "folio";
     $("print-orient").value = pc.orientation || "landscape";
-    $("print-fit").value = pc.fit_mode || "fit_one_page";
+    $("print-fit").value = pc.fit_mode || "fit_width";
     if ($("print-standard")) $("print-standard").value = pc.writing_standard || "kbbi_bkn";
     if ($("print-theme")) $("print-theme").value = pc.excel_theme || "modern_navy";
     renderKPIs();
@@ -1175,15 +1181,265 @@
     $("modal-new-month").classList.remove("hidden");
   }
 
+  function renderProfilesUI() {
+    const profiles = (state && state.profile_summaries) || [];
+    const sel = $("profile-selector");
+    if (sel) {
+      sel.innerHTML = "";
+      profiles.forEach((p) => {
+        const opt = document.createElement("option");
+        opt.value = p.id;
+        opt.textContent = p.nama + (p.jabatan ? ` — ${p.jabatan}` : "");
+        if (p.active) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    const tbody = $("profiles-tbody");
+    if (!tbody) return;
+    tbody.innerHTML = "";
+    profiles.forEach((p) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><strong>${esc(p.nama)}</strong> ${p.active ? '<span class="code-badge">Aktif</span>' : ""}</td>
+        <td><code>${esc(p.nip || "—")}</code></td>
+        <td>${esc(p.jabatan || "—")}</td>
+        <td style="text-align:center">${p.report_count} bln</td>
+        <td>
+          <div class="btn-row">
+            ${p.active ? "" : `<button class="btn btn-primary btn-sm" data-pact="switch" data-id="${esc(p.id)}">Pilih</button>`}
+            <button class="btn btn-outline btn-sm" data-pact="dup" data-id="${esc(p.id)}" data-nama="${esc(p.nama)}">Duplikasi</button>
+            ${profiles.length > 1 ? `<button class="btn btn-danger-outline btn-sm" data-pact="del" data-id="${esc(p.id)}" data-nama="${esc(p.nama)}">Hapus</button>` : ""}
+          </div>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    tbody.querySelectorAll("button[data-pact]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.id;
+        const nama = btn.dataset.nama || id;
+        const act = btn.dataset.pact;
+        try {
+          if (act === "switch") {
+            const res = await api("/api/profiles/active", { method: "POST", body: JSON.stringify({ id }) });
+            qaBannerDismissedFor = "";
+            applyState(res);
+            toast(`Berpindah ke profil pegawai: ${res.data.profile.nama}`, "success");
+          } else if (act === "dup") {
+            const newNama = prompt(`Nama pegawai baru untuk salinan dari "${nama}":`, `${nama} (Baru)`);
+            if (!newNama) return;
+            const newNIP = prompt("NIP pegawai baru (opsional, 18 digit tanpa spasi):", "") || "";
+            const res = await api(`/api/profiles/${encodeURIComponent(id)}/duplicate`, {
+              method: "POST",
+              body: JSON.stringify({ nama: newNama, nip: newNIP }),
+            });
+            qaBannerDismissedFor = "";
+            applyState(res);
+            toast(`Profil baru "${newNama}" berhasil dibuat & diaktifkan!`, "success");
+          } else if (act === "del") {
+            if (!confirm(`Hapus profil pegawai "${nama}" beserta seluruh laporan bulanannya? (Sebaiknya backup terlebih dahulu.)`)) return;
+            const res = await api(`/api/profiles/${encodeURIComponent(id)}`, { method: "DELETE" });
+            applyState(res);
+            toast(`Profil "${nama}" dihapus.`, "success");
+          }
+        } catch (e) {
+          toast("Gagal memproses profil: " + e.message, "error");
+        }
+      });
+    });
+  }
+
+  function openNewProfileModal() {
+    const active = getActiveReport();
+    $("np-nama").value = "";
+    $("np-nip").value = "";
+    $("np-pangkat").value = "";
+    $("np-jabatan").value = "";
+    $("np-unit").value = (state && state.data && state.data.profile && state.data.profile.unit_kerja) || "Pengadilan Negeri Pagar Alam Kelas II";
+    $("np-kota").value = (state && state.data && state.data.profile && state.data.profile.kota) || "Pagar Alam";
+    $("np-pj-nama").value = "";
+    $("np-pj-nip").value = "";
+    $("np-bulan").value = active ? active.bulan : (new Date().getMonth() + 1);
+    $("np-tahun").value = active ? active.tahun : new Date().getFullYear();
+
+    const srcSel = $("np-clone-source");
+    srcSel.innerHTML = `<option value="blank">Mulai Kosong (Siap Edit Kegiatan &amp; Indikator Baru)</option>`;
+    ((state && state.profile_summaries) || []).forEach((p) => {
+      srcSel.innerHTML += `<option value="${esc(p.id)}">Salin Template Kegiatan dari: ${esc(p.nama)}</option>`;
+    });
+    $("modal-new-profile").classList.remove("hidden");
+  }
+
+  function formatBytes(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function backupKindInfo(kind) {
+    switch (kind) {
+      case "monthly": return { label: "Bulanan", cls: "bk-kind-monthly" };
+      case "pre-update": return { label: "Pra-Update", cls: "bk-kind-pre-update" };
+      case "pre-restore": return { label: "Pra-Restore", cls: "bk-kind-pre-restore" };
+      default: return { label: "Manual", cls: "bk-kind-manual" };
+    }
+  }
+
+  async function loadBackupsList() {
+    const tbody = $("backups-tbody");
+    if (!tbody) return;
+    try {
+      const res = await api("/api/backups");
+      if ($("meta-vault-dir") && res.vault_dir) $("meta-vault-dir").textContent = res.vault_dir;
+      if ($("meta-backup-dir") && res.backup_dir) $("meta-backup-dir").textContent = res.backup_dir;
+      renderBackupsTable(res.backups || []);
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="6" style="color:#b91c1c">Gagal memuat daftar backup: ${esc(e.message)}</td></tr>`;
+    }
+  }
+
+  function renderBackupsTable(backups) {
+    const tbody = $("backups-tbody");
+    if (!tbody) return;
+    if (!backups.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#64748b">Belum ada snapshot backup. Simpan laporan atau klik "Simpan Backup Bulan Aktif".</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = backups.map((b) => {
+      const ki = backupKindInfo(b.kind);
+      return `
+        <tr>
+          <td><span class="bk-kind-pill ${ki.cls}">${esc(ki.label)}</span></td>
+          <td>
+            <strong>${esc(b.period || "Semua")}</strong>
+            <div class="hint" style="margin:2px 0 0">${esc(b.note || b.filename)}</div>
+          </td>
+          <td><code>v${esc(b.app_version || "?")}</code></td>
+          <td>${b.profile_count || 1} prof / ${b.report_count || 0} lap<div class="hint" style="margin:2px 0 0">${formatBytes(b.size_bytes)}</div></td>
+          <td>${esc(formatTimestamp(b.created_at))}</td>
+          <td>
+            <div class="btn-row">
+              <button class="btn btn-primary btn-sm" data-bkact="restore" data-id="${esc(b.id)}">↺ Pulihkan</button>
+              <a class="btn btn-outline btn-sm" href="/api/backups/${encodeURIComponent(b.id)}/download">⬇ Unduh</a>
+              <button class="btn btn-danger-outline btn-sm" data-bkact="del" data-id="${esc(b.id)}">Hapus</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+
+    tbody.querySelectorAll("button[data-bkact]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.id;
+        const act = btn.dataset.bkact;
+        try {
+          if (act === "restore") {
+            if (!confirm(`Pulihkan seluruh data dari snapshot "${id}"?\n\nKondisi saat ini akan dicadangkan otomatis terlebih dahulu (pre-restore).`)) return;
+            const res = await api(`/api/backups/${encodeURIComponent(id)}/restore`, { method: "POST" });
+            applyState(res);
+            renderBackupsTable(res.backups || []);
+            toast(`Berhasil memulihkan data dari ${id}!`, "success");
+          } else if (act === "del") {
+            if (!confirm(`Hapus snapshot backup "${id}"?`)) return;
+            const res = await api(`/api/backups/${encodeURIComponent(id)}`, { method: "DELETE" });
+            renderBackupsTable(res.backups || []);
+            toast(`Backup ${id} dihapus.`, "success");
+          }
+        } catch (e) {
+          toast("Gagal memproses backup: " + e.message, "error");
+        }
+      });
+    });
+  }
+
   function wireEvents() {
     populateMonthSelect($("rep-bulan"));
     populateMonthSelect($("new-bulan"));
+    if ($("np-bulan")) populateMonthSelect($("np-bulan"));
 
     document.querySelectorAll(".nav-item").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
     $("btn-goto-ai").addEventListener("click", () => switchTab("ai"));
+
+    // Multi-Profil Pegawai
+    if ($("profile-selector")) {
+      $("profile-selector").addEventListener("change", async (e) => {
+        const id = e.target.value;
+        if (!id) return;
+        try {
+          const res = await api("/api/profiles/active", { method: "POST", body: JSON.stringify({ id }) });
+          qaBannerDismissedFor = "";
+          applyState(res);
+          toast(`Berpindah ke profil pegawai: ${res.data.profile.nama}`, "success");
+        } catch (err) {
+          toast("Gagal berpindah profil: " + err.message, "error");
+        }
+      });
+    }
+    if ($("btn-sidebar-new-profile")) {
+      $("btn-sidebar-new-profile").addEventListener("click", openNewProfileModal);
+    }
+    if ($("btn-open-new-profile")) {
+      $("btn-open-new-profile").addEventListener("click", openNewProfileModal);
+    }
+    if ($("btn-confirm-new-profile")) {
+      $("btn-confirm-new-profile").addEventListener("click", async () => {
+        const nama = $("np-nama").value.trim();
+        if (!nama) {
+          toast("Nama pegawai wajib diisi.", "error");
+          $("np-nama").focus();
+          return;
+        }
+        const cloneVal = $("np-clone-source").value;
+        const payload = {
+          profile: {
+            nama,
+            nip: $("np-nip").value.trim(),
+            pangkat_gol: $("np-pangkat").value.trim(),
+            jabatan: $("np-jabatan").value.trim(),
+            unit_kerja: $("np-unit").value.trim(),
+            kota: $("np-kota").value.trim(),
+          },
+          pejabat_penilai: {
+            nama: $("np-pj-nama").value.trim(),
+            nip: $("np-pj-nip").value.trim(),
+          },
+          clone_from_profile_id: cloneVal === "blank" ? "" : cloneVal,
+          tahun: Number($("np-tahun").value) || new Date().getFullYear(),
+          bulan: Number($("np-bulan").value) || (new Date().getMonth() + 1),
+        };
+        try {
+          const res = await api("/api/profiles", { method: "POST", body: JSON.stringify(payload) });
+          $("modal-new-profile").classList.add("hidden");
+          qaBannerDismissedFor = "";
+          applyState(res);
+          switchTab(cloneVal === "blank" ? "master" : "laporan");
+          toast(`Profil pegawai "${res.data.profile.nama}" berhasil dibuat & diaktifkan!`, "success");
+        } catch (err) {
+          toast("Gagal membuat profil baru: " + err.message, "error");
+        }
+      });
+    }
+    if ($("btn-create-monthly-backup")) {
+      $("btn-create-monthly-backup").addEventListener("click", async () => {
+        try {
+          const period = (draftReport && draftReport.id) || "";
+          const res = await api("/api/backups", {
+            method: "POST",
+            body: JSON.stringify({ kind: "monthly", period }),
+          });
+          renderBackupsTable(res.backups || []);
+          toast(`Snapshot backup bulanan ${period || ""} tersimpan aman di Vault!`, "success");
+        } catch (err) {
+          toast("Gagal membuat backup bulanan: " + err.message, "error");
+        }
+      });
+    }
 
     $("report-selector").addEventListener("change", async (e) => {
       try {
@@ -1467,6 +1723,7 @@
         const text = await file.text();
         const res = await api("/api/restore", { method: "POST", body: text });
         applyState(res);
+        if (Array.isArray(res.backups)) renderBackupsTable(res.backups);
         toast("Backup berhasil dipulihkan!", "success");
       } catch (err) {
         toast("Gagal restore: " + err.message, "error");
@@ -1608,12 +1865,15 @@
     try {
       const res = await api("/api/state");
       applyState(res);
+      if (res.restored_from_vault) {
+        toast("Data laporan & semua profil berhasil dipulihkan otomatis dari Vault Backup Persisten!", "success");
+      }
       const ucfg = res.data && res.data.update_config;
       if (!ucfg || ucfg.auto_check_on_startup !== false) {
         setTimeout(() => checkForUpdates(true), 500);
         setInterval(() => checkForUpdates(true), 30 * 60 * 1000);
       } else {
-        setTopbarUpdatePill("latest", `v${res.app_version || "1.4.0"}`);
+        setTopbarUpdatePill("latest", `v${res.app_version || "1.5.0"}`);
       }
     } catch (e) {
       toast("Gagal memuat data awal: " + e.message, "error");

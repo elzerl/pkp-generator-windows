@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -44,6 +45,10 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/state", s.handleGetState)
+	s.mux.HandleFunc("POST /api/profiles", s.handleCreateProfile)
+	s.mux.HandleFunc("POST /api/profiles/active", s.handleSwitchProfile)
+	s.mux.HandleFunc("POST /api/profiles/{id}/duplicate", s.handleDuplicateProfile)
+	s.mux.HandleFunc("DELETE /api/profiles/{id}", s.handleDeleteProfile)
 	s.mux.HandleFunc("PUT /api/profile", s.handleUpdateProfile)
 	s.mux.HandleFunc("PUT /api/master", s.handleUpdateMaster)
 	s.mux.HandleFunc("PUT /api/print-config", s.handleUpdatePrintConfig)
@@ -64,6 +69,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/ai/preview", s.handleAIPreview)
 	s.mux.HandleFunc("POST /api/ai/apply", s.handleAIApply)
 	s.mux.HandleFunc("POST /api/ai/direct", s.handleAIDirect)
+	s.mux.HandleFunc("GET /api/backups", s.handleListBackups)
+	s.mux.HandleFunc("POST /api/backups", s.handleCreateBackup)
+	s.mux.HandleFunc("POST /api/backups/{id}/restore", s.handleRestoreBackupByID)
+	s.mux.HandleFunc("GET /api/backups/{id}/download", s.handleDownloadBackupByID)
+	s.mux.HandleFunc("DELETE /api/backups/{id}", s.handleDeleteBackup)
 	s.mux.HandleFunc("GET /api/backup", s.handleBackup)
 	s.mux.HandleFunc("POST /api/restore", s.handleRestore)
 	s.mux.HandleFunc("POST /api/shutdown", s.handleShutdown)
@@ -109,11 +119,15 @@ func (s *Server) buildStatePayload() map[string]any {
 		summaries[rep.ID] = calc.EvaluateReport(rep)
 	}
 	return map[string]any{
-		"app_version": updater.CurrentVersion,
-		"data":        data,
-		"summaries":   summaries,
-		"data_path":   s.store.DataPath(),
-		"output_dir":  s.store.OutputDir(),
+		"app_version":         updater.CurrentVersion,
+		"data":                data,
+		"summaries":           summaries,
+		"profile_summaries":   s.store.ProfileSummaries(),
+		"data_path":           s.store.DataPath(),
+		"output_dir":          s.store.OutputDir(),
+		"backup_dir":          s.store.BackupDir(),
+		"vault_dir":           s.store.VaultDir(),
+		"restored_from_vault": s.store.RestoredFromVault(),
 	}
 }
 
@@ -560,24 +574,175 @@ func (s *Server) handleSaveExcel(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
-	data := s.store.Snapshot()
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="pkp_backup.json"`)
-	_ = json.NewEncoder(w).Encode(data)
-}
-
-func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
-	var data model.AppData
-	if err := decodeJSON(r, &data); err != nil {
-		writeErr(w, http.StatusBadRequest, "Format backup JSON tidak valid: "+err.Error())
+func (s *Server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Profile            model.PegawaiProfile `json:"profile"`
+		PejabatPenilai     model.PejabatInfo    `json:"pejabat_penilai"`
+		AtasanPenilai      model.PejabatInfo    `json:"atasan_penilai"`
+		CloneFromProfileID string               `json:"clone_from_profile_id"`
+		Tahun              int                  `json:"tahun"`
+		Bulan              int                  `json:"bulan"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "Format data profil baru tidak valid: "+err.Error())
 		return
 	}
-	if err := s.store.Restore(data); err != nil {
+	ws, err := s.store.CreateProfile(req.Profile, req.PejabatPenilai, req.AtasanPenilai, req.CloneFromProfileID, req.Tahun, req.Bulan)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	payload := s.buildStatePayload()
+	payload["created_profile_id"] = ws.ID
+	writeJSON(w, http.StatusCreated, payload)
+}
+
+func (s *Server) handleSwitchProfile(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.store.SwitchProfile(req.ID); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, s.buildStatePayload())
+}
+
+func (s *Server) handleDuplicateProfile(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req struct {
+		Nama       string `json:"nama"`
+		NIP        string `json:"nip"`
+		PangkatGol string `json:"pangkat_gol"`
+		Jabatan    string `json:"jabatan"`
+	}
+	_ = decodeJSON(r, &req)
+	ws, err := s.store.DuplicateProfile(id, req.Nama, req.NIP, req.PangkatGol, req.Jabatan)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	payload := s.buildStatePayload()
+	payload["created_profile_id"] = ws.ID
+	writeJSON(w, http.StatusCreated, payload)
+}
+
+func (s *Server) handleDeleteProfile(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.store.DeleteProfile(id); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.buildStatePayload())
+}
+
+func (s *Server) handleListBackups(w http.ResponseWriter, r *http.Request) {
+	list, err := s.store.ListBackups()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"backups":    list,
+		"backup_dir": s.store.BackupDir(),
+		"vault_dir":  s.store.VaultDir(),
+	})
+}
+
+func (s *Server) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Kind   string `json:"kind"`
+		Period string `json:"period"`
+		Note   string `json:"note"`
+	}
+	_ = decodeJSON(r, &req)
+	if strings.TrimSpace(req.Kind) == "" {
+		req.Kind = "monthly"
+	}
+	meta, err := s.store.CreateBackup(req.Kind, req.Period, req.Note)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	list, _ := s.store.ListBackups()
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"created":    meta,
+		"backups":    list,
+		"backup_dir": s.store.BackupDir(),
+		"vault_dir":  s.store.VaultDir(),
+	})
+}
+
+func (s *Server) handleRestoreBackupByID(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.store.RestoreBackupByID(id); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	list, _ := s.store.ListBackups()
+	payload := s.buildStatePayload()
+	payload["backups"] = list
+	writeJSON(w, http.StatusOK, payload)
+}
+
+func (s *Server) handleDownloadBackupByID(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	raw, filename, err := s.store.ReadBackupBytes(id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(raw)
+}
+
+func (s *Server) handleDeleteBackup(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.store.DeleteBackup(id); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	list, _ := s.store.ListBackups()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"backups": list,
+	})
+}
+
+func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
+	raw, filename, err := s.store.BuildBackupEnvelopeBytes("Unduhan backup manual seluruh profil & laporan")
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(raw)
+}
+
+func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
+	defer r.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 50<<20))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "Gagal membaca file backup: "+err.Error())
+		return
+	}
+	if err := s.store.RestoreFromBytes(raw); err != nil {
+		writeErr(w, http.StatusBadRequest, "Format backup JSON tidak valid: "+err.Error())
+		return
+	}
+	list, _ := s.store.ListBackups()
+	payload := s.buildStatePayload()
+	payload["backups"] = list
+	writeJSON(w, http.StatusOK, payload)
 }
 
 func (s *Server) handleShutdown(w http.ResponseWriter, r *http.Request) {

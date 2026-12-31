@@ -18,7 +18,7 @@ import (
 )
 
 // CurrentVersion adalah versi build aplikasi saat ini.
-const CurrentVersion = "1.4.0"
+const CurrentVersion = "1.5.0"
 
 func normalizeRepoCfg(cfg model.UpdateConfig) (owner, repo, branch string) {
 	owner = strings.TrimSpace(cfg.RepoOwner)
